@@ -16,9 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Targeted Windows checkout recovery; Linux 47551363002 has binding negative evidence.
-        # Restore both targets for the next agreed preset/corrective qualification delta.
-        os: [windows-2022]
+        # Both platforms exhibited the preset failure. Observe, do not repair, the live controller/cache boundary.
+        os: [windows-2022, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -53,6 +52,7 @@ jobs:
         run: |
           python -m unittest discover -s tools -p test_stage_pilot.py -v
           python tools/desktop_host_qa.py --self-test
+          python tools/desktop_preset_observation.py self-test
       - name: Read-only pinned research host infrastructure
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -95,6 +95,7 @@ jobs:
         run: |
           test "$(git -C research-intake rev-parse HEAD)" = "$RESEARCH_PIN"
           python tools/desktop_host_qa.py --research research-intake --prepare-host
+          python tools/desktop_preset_observation.py prepare --research research-intake
       - name: Build actual pinned Element host before producer
         run: |
           python research-intake/tools/experimental/vst-host-qualification/orchestration/build_host.py \
@@ -124,5 +125,10 @@ jobs:
         if: always()
         run: |
           python -c 'import json,pathlib,sys; p=pathlib.Path(sys.argv[1]); print("DESKTOP_HOST_RESULT",json.dumps(json.loads(p.read_text(encoding="utf-8")),sort_keys=True) if p.is_file() else "NOT RUN: no native result receipt")' "$RUNNER_TEMP/desktop-host-results/desktop-host-result.json"
+      - name: Record bounded live preset controller and cache observation
+        if: always()
+        run: |
+          python tools/desktop_preset_observation.py report --research research-intake \
+            --host-receipt "$RUNNER_TEMP/desktop-host-build.json" --output "$RUNNER_TEMP/desktop-host-results"
       # No binary, audio, preset, raw project, cache, or evidence archive upload.
       # Independent adjudication and private owner package custody remain separate gates.
