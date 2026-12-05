@@ -5,7 +5,7 @@
       "name": "Formant Insert",
       "bundle": "MHACFormantInsert.vst3",
       "kind": "effect",
-      "status": "HOLD_SOURCE_INTAKE",
+      "status": "HOLD_NATIVE_HOST_AND_PRIVATE_CUSTODY",
       "source_directory": "plugins/formant-insert",
       "class_fuid_words": {
         "processor": [
@@ -38,7 +38,10 @@
         "source": "594fc95e2bab9f84fb583c2408a3ef4223994083",
         "producer_workflow": "566e1f603acd1a038c50f5791a20264a6c53ce0b",
         "windows_run": 47487653590,
-        "artifact": 15919386198
+        "artifact": 15919386198,
+        "wrapper_blob": "460f9806715ca9f09ccc432fd2af499072f34b8a",
+        "generated_core_blob": "c61a8602730d108057bce0029527ead32ee1e03e",
+        "evidence_artifact": 15918957326
       }
     }
   ],

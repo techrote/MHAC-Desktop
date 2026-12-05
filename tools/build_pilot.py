@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import sys
+from stage_pilot import stage
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CAT = json.loads((ROOT / "catalogue.json").read_text(encoding="utf-8"))
@@ -24,6 +25,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sdk", required=True, type=pathlib.Path)
     ap.add_argument("--build", required=True, type=pathlib.Path)
+    ap.add_argument('--handoff', type=pathlib.Path, help='Fresh same-job QA custody directory; no upload')
     a = ap.parse_args()
     sdk, build = a.sdk.resolve(), a.build.resolve()
     source = ROOT / "plugins/formant-insert"
@@ -38,7 +40,8 @@ def main():
     submodules = run("git", "-C", sdk, "submodule", "status", "--recursive", capture=True)
     if any(line.startswith(("-", "+", "U")) for line in submodules.splitlines()):
         raise SystemExit("Recursive SDK mismatch")
-    print("Desktop checkout:", run("git", "-C", ROOT, "rev-parse", "HEAD", capture=True))
+    source_sha = run("git", "-C", ROOT, "rev-parse", "HEAD", capture=True)
+    print("Desktop checkout:", source_sha)
     win = sys.platform == "win32"
     generator = ["-G", "Visual Studio 17 2022", "-A", "x64"] if win else ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"]
     run("cmake", "-S", source, "-B", build, *generator,
@@ -65,9 +68,16 @@ def main():
     print(result.stdout, flush=True)
     if result.returncode or not re.search(r"Result:\s+[1-9][0-9]* tests passed, 0 tests failed", result.stdout) or "ERROR:" in result.stdout:
         raise SystemExit("Official validator failed")
+    module_sha = hashlib.sha256((bundles[0] / "Contents" / arch / module).read_bytes()).hexdigest()
     for p in sorted(bundles[0].rglob("*")):
         if p.is_file():
             print("bundle sha256", hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(bundles[0]))
+    if a.handoff is not None:
+        isolated = stage(bundles[0], a.handoff.resolve(), source_sha, module_sha,
+                         (source / "SDK-LOCK.txt").read_bytes(), (sdk / "LICENSE.txt").read_bytes(),
+                         (source / "RIGHTS-AND-NOTICES.md").read_bytes())
+        run(validators[0], isolated.parents[2])
+        print("Isolated QA module:", isolated, flush=True)
     print("Built-bundle validation only; extracted package and independent host admission remain HOLD.")
 
 if __name__ == "__main__":
