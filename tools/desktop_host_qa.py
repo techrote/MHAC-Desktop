@@ -23,6 +23,10 @@ PIN = "8d63ebf0661537bea8018a035a618dea747f886c"
 ADAPTER_BLOB = "b57360e2e3f37e554c9e6032dc2d78e086716966"
 ROOT = pathlib.Path("tools/experimental/vst-host-qualification")
 ADAPTER = ROOT / "adapters/element/main.cpp"
+TRACE_SPEC = ROOT / "adapters/element/editor_trace_spec.json"
+TRACE_SPEC_BLOB = "98b1838c7f80271fc252c4a2c0d73ad3dc8e6f29"
+# Exact observation-only spec emitted on both targets of run 47562990041.
+TRACE_SPEC_OBSERVED_SHA256 = "53188339604c16a3285e5d3dc4c8431971525a675416a60d222e128d111d3925"
 CID = "5C1F12A864DC4A13A298AC47E3CFBC25"
 EXPECTED = (0.0, .35, .75, .15)
 MODULES = {
@@ -175,17 +179,36 @@ def patched_adapter(original):
     return source.replace(anchor, replacement).replace(anchor2, replacement2).encode()
 
 
+def verify_research_changes(changes, prepare):
+    expected = {ADAPTER.as_posix()}
+    if not prepare:
+        expected.add(TRACE_SPEC.as_posix())
+    require(set(changes) == expected and len(changes) == len(expected),
+            "unexpected tracked modifications in research checkout: " + repr(sorted(changes)))
+
+
+def verify_trace_spec(original, worktree, prepare):
+    require(blob(original) == TRACE_SPEC_BLOB, "unexpected original editor trace spec")
+    if prepare:
+        require(worktree == original, "editor trace spec not pristine at adapter preparation")
+    else:
+        require(digest(worktree) == TRACE_SPEC_OBSERVED_SHA256,
+                "editor trace spec differs from exact observation-only transformation")
+
+
 def verify_research(root, prepare=False):
     require(git(root, "rev-parse", "HEAD").decode().strip() == PIN, "research HEAD mismatch")
     original = git(root, "show", "HEAD:" + ADAPTER.as_posix())
     expected = patched_adapter(original)
+    original_spec = git(root, "show", "HEAD:" + TRACE_SPEC.as_posix())
+    verify_trace_spec(original_spec, (root / TRACE_SPEC).read_bytes(), prepare)
     path = root / ADAPTER
     if prepare:
         require(path.read_bytes() == original, "adapter worktree not clean before preparation")
         path.write_bytes(expected)
     require(path.read_bytes() == expected, "local observation extension differs from exact prepared bytes")
-    require(git(root, "diff", "--name-only", "HEAD").decode().splitlines() == [ADAPTER.as_posix()],
-            "unexpected tracked modifications in research checkout")
+    changes = git(root, "diff", "--name-only", "-z", "HEAD").decode().split("\0")
+    verify_research_changes([p for p in changes if p], prepare)
     return digest(expected)
 
 
@@ -371,6 +394,25 @@ def qa(args):
 
 
 def self_test():
+    # Preparation and execution have different, exact mutation sets.
+    adapter, spec = ADAPTER.as_posix(), TRACE_SPEC.as_posix()
+    verify_research_changes([adapter], True)
+    verify_research_changes([spec, adapter], False)
+    for changed, prepare in (([adapter, spec], True), ([adapter], False),
+                             ([adapter, spec, "unrelated"], False),
+                             ([spec], False), ([adapter, adapter], True)):
+        try:
+            verify_research_changes(changed, prepare)
+        except ValueError:
+            continue
+        raise AssertionError("unexpected tracked mutation set admitted")
+    # A synthetic spec is not a valid substitute for either pinned input.
+    for prepare in (True, False):
+        try:
+            verify_trace_spec(b"{}", b"{}", prepare)
+        except ValueError:
+            continue
+        raise AssertionError("untrusted editor trace spec admitted")
     raw = struct.pack("<4s4d", b"FM01", *EXPECTED)
     enc = "".join(ALPHABET[(int.from_bytes(raw, "little") >> i) & 63] for i in range(0,len(raw)*8,6))
     assert decode_juce(str(len(raw))+"."+enc) == raw
