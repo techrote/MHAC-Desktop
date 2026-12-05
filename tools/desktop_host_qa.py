@@ -147,7 +147,9 @@ def patched_adapter(original):
             const File input(text(spec, "desktop_preset_input"));
             require(input.existsAsFile() && input.getSize() >= 56 && input.getSize() <= 8*1024*1024
                     && input.loadFileAsData(raw), "Desktop preset input invalid");
+            put(report, "desktop_preset_host_before", parameters (*instance));
             require(client->setPreset(raw), "Native Desktop preset import failed");
+            put(report, "desktop_preset_host_after", parameters (*instance));
             put(report, "desktop_preset_import", "PASS");
         }
         const auto nativePreset = client->getPreset();
@@ -283,8 +285,13 @@ def qa(args):
                     checked["restored_component"] = preset_component(directory/"desktop-before-replay.vstpreset")
                 except (OSError, ValueError) as exc:
                     checked["component_error"] = str(exc)
+            if raw.get("parameter_mismatch") is not None:
+                checked["parameter_mismatch"] = raw["parameter_mismatch"]
             if case.get("desktop_preset_input"):
                 checked["preset_import_receipt"] = raw.get("desktop_preset_import")
+                checked["preset_host_before"] = raw.get("desktop_preset_host_before")
+                checked["preset_host_after"] = raw.get("desktop_preset_host_after")
+                checked["preset_pre_observation_callbacks"] = raw.get("desktop_pre_observation_callbacks")
                 try:
                     require(raw.get("desktop_pre_observation_callbacks") == 0, "preset replay callback witness missing")
                     checked["imported_component"] = preset_component(directory/"desktop-before-replay.vstpreset")
@@ -338,6 +345,9 @@ def qa(args):
             try:
                 p, _ = phase(case, "save", output/"preset/save")
                 result["preset"] = p
+                require(all(isinstance(p.get(key), list) and len(p[key]) == 6
+                            for key in ("preset_host_before", "preset_host_after")),
+                        "native preset host parameter snapshots missing")
                 require(p["status"] == "PASS" and p.get("preset_import_receipt") == "PASS"
                         and p.get("imported_component", {}).get("status") == "PASS", "native preset import not qualified")
                 result["preset_status"] = "PASS"
