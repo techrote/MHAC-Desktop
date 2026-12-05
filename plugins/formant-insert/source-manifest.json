@@ -1,0 +1,39 @@
+{
+  "research_source": "594fc95e2bab9f84fb583c2408a3ef4223994083",
+  "research_recipe": "566e1f603acd1a038c50f5791a20264a6c53ce0b",
+  "recipe_blob": "ac6e6c79b283d9fdaca8c11e72358004070e8e13",
+  "donor_inputs": {
+    "tools/experimental/tts-foundry/phonetic-formant-morph-004-vst3/automation.hpp": "c99f53b2a297e7cf1e8cc057772c4771815397e4",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-004-vst3/vst3.cpp": "839a3f6ed06949e3368f906570b4d9cbe2afe0cd",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-005-live-recall/live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-005-live-recall/stage_live.py": "79cfdccc2a66e9edd5ccefd163fe145df0a8336b",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-001/formant_morph.cpp": "688968b965009896b377595ed3656be6b774ab20",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-003-insert/insert.hpp": "5e792a920036990072f269b9481c4930a790448b",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-005-host-curves/stage_curves.py": "15799ea95b4b487a2853a7a0044e516d4399b8eb",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-005-host-curves/curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-004-vst3/CMakeLists.txt": "f7039482bfa972b9f61c6498782b3ccb79108f1b",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-004-vst3/SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-004-vst3/prepare.py": "0c8fa1f21e6f946ba2ae58fd3a5d7172b33f85aa",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-004-vst3/automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
+    "tools/experimental/tts-foundry/phonetic-formant-morph-004-vst3/render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5"
+  },
+  "historical_staged_cmake_blob": "f906fcc81c4213ac5144bc9c45459b4d7b574fd6",
+  "generated_core_blob": "c61a8602730d108057bce0029527ead32ee1e03e",
+  "files": {
+    "CMakeLists.txt": "79fb2eb87fa80e2f4722c4b411ef986da28d4d7d",
+    "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
+    "prepare.py": "e1f3aa2e84325df315fa008e4c351b69e01949f6",
+    "automation.hpp": "468814f3148eac177ef05c232a2f939372244331",
+    "vst3.cpp": "460f9806715ca9f09ccc432fd2af499072f34b8a",
+    "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
+    "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
+    "rate_ingress_test.cpp": "9c3845c253411fbc9abbbe78371cbaf47e61b985",
+    "sdk_ingress_test.cpp": "311256dcfec2e772938130c5b8d47924ca9fc1b6",
+    "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
+    "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5",
+    "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
+    "source/formant_morph.cpp": "688968b965009896b377595ed3656be6b774ab20",
+    "source/insert.hpp": "5e792a920036990072f269b9481c4930a790448b",
+    ".gitattributes": "fcadb2cf97913f58a2523f535336e725c6b59d1f"
+  }
+}
