@@ -323,6 +323,7 @@ def qa(args):
             common.verify_payload(bundle, receipt["bundle_files"])
             return checked, samples
 
+        active_reference_samples = None
         for mode in ("active", "stopped"):
             folder = output/mode
             case = copy.deepcopy(fixture)
@@ -356,6 +357,8 @@ def qa(args):
                     (before.get("saved_component", {}), before.get("exported_preset", {}), after.get("restored_component", {}))),
                     "component state or native preset differs from nondefault tuple")
                 item["status"] = "PASS"
+                if mode == "active":
+                    active_reference_samples = a
             except (OSError, ValueError, KeyError, common.QualificationError) as exc:
                 item["reason"] = str(exc)
         # Controls on the active fixture only (avoid repeated equivalent campaigns).
@@ -366,13 +369,32 @@ def qa(args):
             case.update(case_id="desktop-formant-preset", native_session_path=str(output/"preset/audition.els"),
                         desktop_preset_input=str(output/"active/save/desktop-saved.vstpreset"))
             try:
-                p, _ = phase(case, "save", output/"preset/save")
+                p, preset_samples = phase(case, "save", output/"preset/save")
                 result["preset"] = p
                 require(all(isinstance(p.get(key), list) and len(p[key]) == 6
                             for key in ("preset_host_before", "preset_host_after")),
                         "native preset host parameter snapshots missing")
                 require(p["status"] == "PASS" and p.get("preset_import_receipt") == "PASS"
                         and p.get("imported_component", {}).get("status") == "PASS", "native preset import not qualified")
+                # Import success and nonzero audio alone are not a roundtrip.
+                # Use the same campaign\'s active-save stimulus and silent setup;
+                # no fixture replay or comparison against an old binary.
+                reference = result["cases"]["active"]["save"]
+                restored = result["cases"]["active"]["restore"]
+                require(p["process"]["pid"] not in (reference["process"]["pid"], restored["process"]["pid"]),
+                        "fresh preset process not witnessed")
+                require(p["topology_sha256"] == reference["topology_sha256"], "preset graph topology differs")
+                expected_component = reference["exported_preset"]["sha256"]
+                require(all(p.get(key, {}).get("status") == "PASS" and
+                            p[key]["sha256"] == expected_component
+                            for key in ("imported_component", "saved_component", "exported_preset")),
+                        "preset component or subsequent native save differs from source preset")
+                require(active_reference_samples is not None and len(active_reference_samples) > 0 and
+                        len(preset_samples) == len(active_reference_samples), "preset audio length differs")
+                p["active_reference_audio_sha256"] = reference["measured_audio"]["sha256"]
+                p["max_audio_delta"] = max(abs(x-y) for x,y in zip(active_reference_samples, preset_samples))
+                require(math.isfinite(p["max_audio_delta"]) and
+                        p["max_audio_delta"] <= case["expected"]["audio_abs_tolerance"], "preset audio differs")
                 result["preset_status"] = "PASS"
             except (OSError, ValueError, KeyError, common.QualificationError) as exc:
                 result["preset_status"] = "FAIL"
