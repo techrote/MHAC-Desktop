@@ -25,8 +25,8 @@ ROOT = pathlib.Path("tools/experimental/vst-host-qualification")
 ADAPTER = ROOT / "adapters/element/main.cpp"
 TRACE_SPEC = ROOT / "adapters/element/editor_trace_spec.json"
 TRACE_SPEC_BLOB = "98b1838c7f80271fc252c4a2c0d73ad3dc8e6f29"
-# Exact observation-only spec emitted on both targets of run 47562990041.
-TRACE_SPEC_OBSERVED_SHA256 = "53188339604c16a3285e5d3dc4c8431971525a675416a60d222e128d111d3925"
+# Exact host-only corrective experiment; computed from pinned spec and literal patch.
+TRACE_SPEC_OBSERVED_SHA256 = "6e653153336fac7a1b875b7ce0ad7c8402ad75e67ed5c4ad59d87c227ec899c5"
 CID = "5C1F12A864DC4A13A298AC47E3CFBC25"
 EXPECTED = (0.0, .35, .75, .15)
 MODULES = {
@@ -193,7 +193,7 @@ def verify_trace_spec(original, worktree, prepare):
         require(worktree == original, "editor trace spec not pristine at adapter preparation")
     else:
         require(digest(worktree) == TRACE_SPEC_OBSERVED_SHA256,
-                "editor trace spec differs from exact observation-only transformation")
+                "editor trace spec differs from exact corrective experiment transformation")
 
 
 def verify_research(root, prepare=False):

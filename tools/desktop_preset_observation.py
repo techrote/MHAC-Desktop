@@ -1,8 +1,8 @@
-"""Desktop-only observation of the live JUCE controller during native preset load.
+"""Desktop-only host preset cache correction experiment and live observations.
 
-Extend the existing pinned editor trace specification in the local research
-checkout only. Its existing copier verifies the pristine upstream blobs.
-Never reset the host cache or change the loader result.
+Extend the pinned trace specification only in the local research checkout.
+Refresh the host cache after successful preset load, never the processor.
+A malformed native load must be refused without state or cache changes.
 """
 import argparse
 import hashlib
@@ -36,10 +36,29 @@ NEW = r'''        const auto desktopObserve = [this] (const char* stage)
                 }
             std::fflush (stderr);
         };
+        const auto desktopLoad = [this] (auto* stream, const char* kind)
+        {
+            const auto loaded = Vst::PresetFile::loadPreset (stream, holder->cidOfComponent,
+                                                             holder->component.get(), editController.get(), nullptr);
+            const bool refreshed = loaded && editController != nullptr;
+            if (refreshed)
+                resetParameters();
+            std::fprintf (stderr, "DESKTOP_PRESET_LOAD kind=%s result=%d refreshed=%d\n",
+                          kind, static_cast<int> (loaded), static_cast<int> (refreshed));
+            return loaded;
+        };
         desktopObserve ("before");
-        const auto loaded = Vst::PresetFile::loadPreset (memoryStream.get(), holder->cidOfComponent,
-                                                         holder->component.get(), editController.get(), nullptr);
-        std::fprintf (stderr, "DESKTOP_PRESET_LOAD result=%d\n", static_cast<int> (loaded));
+        const auto beforeMalformed = getPreset();
+        MemoryBlock malformed (64, true);
+        VSTComSmartPtr malformedStream { new MemoryStream (malformed.getData(), (int) malformed.getSize()),
+                                        IncrementRef::no };
+        if (malformedStream != nullptr)
+            desktopLoad (malformedStream.get(), "malformed");
+        const auto afterMalformed = getPreset();
+        std::fprintf (stderr, "DESKTOP_PRESET_REFUSAL unchanged=%d\n",
+                      static_cast<int> (beforeMalformed.getSize() != 0 && beforeMalformed == afterMalformed));
+        desktopObserve ("after-refusal");
+        const auto loaded = desktopLoad (memoryStream.get(), "valid");
         desktopObserve ("after-load");
         return loaded;'''
 
@@ -77,15 +96,21 @@ def prepare(root):
 
 def parse(text):
     lines = [x.strip() for x in text.splitlines() if x.startswith("DESKTOP_PRESET_")]
-    need(len(lines) == 11, "expected exactly one loader and eight parameter observations")
+    need(len(lines) == 18, "expected three snapshots, two loader results and refusal witness")
     result = {}
     pos = 0
-    for stage in ("before", "after-load"):
-        if stage == "after-load":
-            need(lines[pos] in ("DESKTOP_PRESET_LOAD result=0", "DESKTOP_PRESET_LOAD result=1"),
-                 "missing actual loader result")
-            result["loaded"] = lines[pos].endswith("=1")
+    for stage in ("before", "after-refusal", "after-load"):
+        if stage != "before":
+            kind = "malformed" if stage == "after-refusal" else "valid"
+            match = re.fullmatch(r"DESKTOP_PRESET_LOAD kind=(\S+) result=([01]) refreshed=([01])", lines[pos])
+            need(match is not None and match[1] == kind, "missing actual loader result")
+            result[kind] = {"loaded": match[2] == "1", "refreshed": match[3] == "1"}
             pos += 1
+            if kind == "malformed":
+                need(lines[pos] in ("DESKTOP_PRESET_REFUSAL unchanged=0", "DESKTOP_PRESET_REFUSAL unchanged=1"),
+                     "missing refusal state witness")
+                result["refusal_unchanged"] = lines[pos].endswith("=1")
+                pos += 1
         need(lines[pos] == f"DESKTOP_PRESET_SYNC stage={stage} controller=1",
              "missing live controller at " + stage)
         pos += 1
@@ -102,6 +127,20 @@ def parse(text):
     return result
 
 
+def qualification_errors(result):
+    errors = []
+    if result["malformed"] != {"loaded": False, "refreshed": False}:
+        errors.append("malformed load was not refused without refresh")
+    if not result["refusal_unchanged"] or result["before"] != result["after-refusal"]:
+        errors.append("malformed load changed preset or observed parameters")
+    if result["valid"] != {"loaded": True, "refreshed": True}:
+        errors.append("valid load or guarded cache refresh failed")
+    # JUCE caches normalized values as float; the held controller returns double.
+    if any(abs(v["controller"] - v["cache"]) > 1e-7 for v in result["after-load"].values()):
+        errors.append("controller and host cache differ after successful load")
+    return errors
+
+
 def report(root, host_receipt, output):
     host = json.loads(host_receipt.read_text(encoding="utf-8"))
     native = json.loads((output / "desktop-host-result.json").read_text(encoding="utf-8"))
@@ -115,32 +154,48 @@ def report(root, host_receipt, output):
     need(path.stat().st_size <= 16 * 1024 * 1024, "diagnostic log exceeds bound")
     data = path.read_bytes()
     result = parse(data.decode("utf-8", errors="replace"))
+    errors = qualification_errors(result)
+    if native.get("preset", {}).get("preset_pre_observation_callbacks") != 0:
+        errors.append("zero pre-observation callbacks not witnessed")
     print("DESKTOP_PRESET_OBSERVATION", json.dumps({
-        "status": "OBSERVED_ONLY", "source_sha": native["source_sha"],
+        "status": "CACHE_SYNC_FAIL" if errors else "CACHE_SYNC_PASS", "errors": errors,
+        "source_sha": native["source_sha"],
         "module_sha256": native["module_sha256"], "host_sha256": host["executable_sha256"],
         "spec_sha256": trace["spec_sha256"], "instrumented_header_sha256": records[0]["instrumented_sha256"],
         "process_log_sha256": sha(data), "observations": result}, sort_keys=True))
+    need(not errors, "; ".join(errors))
 
 
 def self_test():
     rows = []
-    for stage in ("before", "after-load"):
+    for stage in ("before", "after-refusal", "after-load"):
+        if stage == "after-refusal":
+            rows.extend(("DESKTOP_PRESET_LOAD kind=malformed result=0 refreshed=0",
+                         "DESKTOP_PRESET_REFUSAL unchanged=1"))
         if stage == "after-load":
-            rows.append("DESKTOP_PRESET_LOAD result=1")
+            rows.append("DESKTOP_PRESET_LOAD kind=valid result=1 refreshed=1")
         rows.append(f"DESKTOP_PRESET_SYNC stage={stage} controller=1")
         for pid in sorted(IDS):
-            rows.append(f"DESKTOP_PRESET_PARAM stage={stage} id={pid} controller=0.35 cache=0.5")
+            ctrl, cache = (.35, .3500000238) if stage == "after-load" else (.5, .5)
+            rows.append(f"DESKTOP_PRESET_PARAM stage={stage} id={pid} controller={ctrl} cache={cache}")
     good = "\n".join(rows)
-    assert parse(good)["after-load"][3101] == {"controller": .35, "cache": .5}
+    assert not qualification_errors(parse(good))
     for bad in (good + "\n" + rows[0], good.replace("id=3101", "id=3100", 1),
-                good.replace("controller=0.35", "controller=nan", 1),
+                good.replace("controller=0.5", "controller=nan", 1),
                 good.replace("controller=1", "controller=0", 1), "\n".join(rows[:-1])):
         try:
             parse(bad)
         except ValueError:
             continue
         raise AssertionError("invalid trace accepted")
-    print("Desktop preset observation parser fixture PASS (not native evidence)")
+    for bad in (good.replace("kind=malformed result=0", "kind=malformed result=1"),
+                good.replace("kind=malformed result=0 refreshed=0", "kind=malformed result=0 refreshed=1"),
+                good.replace("unchanged=1", "unchanged=0"),
+                good.replace("stage=after-refusal id=3100 controller=0.5", "stage=after-refusal id=3100 controller=0.4"),
+                good.replace("kind=valid result=1 refreshed=1", "kind=valid result=1 refreshed=0"),
+                good.replace("cache=0.3500000238", "cache=0.5")):
+        assert qualification_errors(parse(bad)), "negative cache/refusal witness admitted"
+    print("Desktop preset cache/refusal parser fixtures PASS (not native evidence)")
 
 
 if __name__ == "__main__":
