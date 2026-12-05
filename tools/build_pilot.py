@@ -64,10 +64,12 @@ def main():
     validators = [p for p in build.rglob("validator.exe" if win else "validator") if p.is_file() and (not win or "Release" in p.parts)]
     if len(bundles) != 1 or len(validators) != 1:
         raise SystemExit("Expected exactly one platform bundle and official validator")
-    result = subprocess.run([str(validators[0]), str(bundles[0])], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    print(result.stdout, flush=True)
-    if result.returncode or not re.search(r"Result:\s+[1-9][0-9]* tests passed, 0 tests failed", result.stdout) or "ERROR:" in result.stdout:
-        raise SystemExit("Official validator failed")
+    def validate(bundle):
+        result = subprocess.run([str(validators[0]), str(bundle)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        print(result.stdout, flush=True)
+        if result.returncode or not re.search(r"Result:\s+[1-9][0-9]* tests passed, 0 tests failed", result.stdout) or "ERROR:" in result.stdout:
+            raise SystemExit("Official validator failed")
+    validate(bundles[0])
     module_sha = hashlib.sha256((bundles[0] / "Contents" / arch / module).read_bytes()).hexdigest()
     for p in sorted(bundles[0].rglob("*")):
         if p.is_file():
@@ -76,7 +78,7 @@ def main():
         isolated = stage(bundles[0], a.handoff.resolve(), source_sha, module_sha,
                          (source / "SDK-LOCK.txt").read_bytes(), (sdk / "LICENSE.txt").read_bytes(),
                          (source / "RIGHTS-AND-NOTICES.md").read_bytes())
-        run(validators[0], isolated.parents[2])
+        validate(isolated.parents[2])
         print("Isolated QA module:", isolated, flush=True)
     print("Built-bundle validation only; extracted package and independent host admission remain HOLD.")
 
