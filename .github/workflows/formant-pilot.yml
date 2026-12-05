@@ -16,7 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-24.04]
+        # Targeted Windows checkout recovery; Linux 47551363002 has binding negative evidence.
+        # Restore both targets for the next agreed preset/corrective qualification delta.
+        os: [windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -24,11 +26,13 @@ jobs:
         shell: bash
     env:
       PYTHONUTF8: '1'
-      GIT_CONFIG_COUNT: '2'
+      GIT_CONFIG_COUNT: '3'
       GIT_CONFIG_KEY_0: core.longpaths
       GIT_CONFIG_VALUE_0: 'true'
       GIT_CONFIG_KEY_1: core.autocrlf
       GIT_CONFIG_VALUE_1: 'false'
+      GIT_CONFIG_KEY_2: core.eol
+      GIT_CONFIG_VALUE_2: 'lf'
       RESEARCH_PIN: 8d63ebf0661537bea8018a035a618dea747f886c
       LIBGL_ALWAYS_SOFTWARE: '1'
     steps:
@@ -56,6 +60,15 @@ jobs:
           ref: 8d63ebf0661537bea8018a035a618dea747f886c
           path: research-intake
           persist-credentials: false
+      - name: Verify exact raw research adapter before host preparation
+        run: |
+          adapter=tools/experimental/vst-host-qualification/adapters/element/main.cpp
+          git -C research-intake ls-files --eol -- "$adapter"
+          pinned=$(git -C research-intake rev-parse "HEAD:$adapter")
+          raw=$(git -C research-intake hash-object --no-filters "$adapter")
+          echo "Research adapter pinned=$pinned raw=$raw"
+          test "$pinned" = b57360e2e3f37e554c9e6032dc2d78e086716966
+          test "$raw" = "$pinned"
       - name: MSVC x64 environment
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
