@@ -7,7 +7,7 @@ stopped-save or change the research repository.
 """
 import argparse
 import copy
-import gzip
+import zlib
 import hashlib
 import json
 import math
@@ -82,11 +82,15 @@ def component(data):
 
 def session_component(project, xml):
     # The XML is the same native model's inspection export, not an independent
-    # project. Bind its exact state property back to the actual gzip ValueTree.
+    # project. Bind its exact state property back to the actual compressed ValueTree.
     require(xml.stat().st_size <= LIMIT, "session XML exceeds bound")
-    with gzip.open(project, "rb") as f:
-        raw = f.read(LIMIT + 1)
-    require(len(raw) <= LIMIT, "native project expansion exceeds bound")
+    # Historical real Element .els blob 7b3ed31ec809b185ee999c5a17e9291c8050b770
+    # is zlib-framed, despite the adapter describing it as gzip ValueTree.
+    require(0 < project.stat().st_size <= LIMIT, "native project size outside bound")
+    decoder = zlib.decompressobj(47)
+    raw = decoder.decompress(project.read_bytes(), LIMIT + 1)
+    require(len(raw) <= LIMIT and decoder.eof and not decoder.unused_data
+            and not decoder.unconsumed_tail, "native project compression extent invalid")
     states = [n.attrib["state"] for n in ET.parse(xml).iter()
               if "state" in n.attrib and n.attrib["state"]]
     require(len(states) == 1, "expected exactly one serialized plugin state")
@@ -310,6 +314,11 @@ def qa(args):
                 require(common.sha256(pathlib.Path(case["native_session_path"])) == session_hash,
                         "project changed in restore")
                 require(before["process"]["pid"] != after["process"]["pid"], "fresh process not witnessed")
+                require(before["topology_sha256"] == after["topology_sha256"], "native graph topology differs")
+                require(before["native_session_sha256"] == after["native_session_sha256"], "phase project identity differs")
+                require(len(before["parameters"]) == len(after["parameters"]) and all(
+                    x["id"] == y["id"] and x["name"] == y["name"] and abs(x["value"]-y["value"]) <= 1e-6
+                    for x, y in zip(before["parameters"], after["parameters"])), "fresh-process parameter inventory/state differs")
                 require(len(a) == len(b), "native audio length mismatch")
                 item["max_audio_delta"] = max(abs(x-y) for x,y in zip(a,b))
                 require(item["max_audio_delta"] <= case["expected"]["audio_abs_tolerance"], "native audio differs")
@@ -363,7 +372,38 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError("malformed component admitted")
-    print("FM01 decoder synthetic self-test PASS (not native evidence)")
+    import tempfile
+    def encode(data):
+        bits = int.from_bytes(data, "little")
+        return str(len(data))+"."+"".join(ALPHABET[(bits >> i) & 63] for i in range(0,len(data)*8,6))
+    inner = ("<VST3PluginState><IComponent>"+encode(raw)+"</IComponent></VST3PluginState>").encode()
+    outer = encode(b"VC2!"+struct.pack("<I",len(inner))+inner+b"\0")
+    with tempfile.TemporaryDirectory() as tmp:
+        d = pathlib.Path(tmp)
+        project, xml, preset = d/"native.els", d/"session.xml", d/"native.vstpreset"
+        xml.write_text('<root><node state="'+outer+'"/></root>', encoding="utf-8")
+        for window in (15, 31):
+            writer = zlib.compressobj(wbits=window)
+            project.write_bytes(writer.compress(b"state\0"+outer.encode()+b"\0")+writer.flush())
+            assert session_component(project, xml)["status"] == "PASS"
+        project.write_bytes(zlib.compress(b"unrelated"))
+        try:
+            session_component(project, xml)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unbound XML accepted")
+        preset.write_bytes(b"VST3"+struct.pack("<I",1)+CID.encode()+struct.pack("<Q",48+len(raw))
+                           +raw+b"List"+struct.pack("<I",1)+struct.pack("<4sQQ",b"Comp",48,len(raw)))
+        assert preset_component(preset)["status"] == "PASS"
+        preset.write_bytes(preset.read_bytes()+b"\0")
+        try:
+            preset_component(preset)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("malformed preset accepted")
+    print("FM01 decoder and synthetic project/preset framing self-test PASS (not native evidence)")
 
 
 def main():
