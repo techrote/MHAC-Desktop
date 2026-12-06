@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 from stage_pilot import BUNDLE, MODULES, digest, stage
-from build_pilot import verify_desktop_inputs, load_stage, validator_summary
+from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin
 
 
 class StageTest(unittest.TestCase):
@@ -166,6 +166,57 @@ class DesktopInputTest(unittest.TestCase):
     def test_unrelated_output(self):
         (self.root/'research-intake').mkdir(); (self.root/'research-intake'/'output').write_bytes(b'output')
         self.check()
+
+
+class SDKInputTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = pathlib.Path(self.tmp.name)
+        self.leaf = self.repo('leaf')
+        self.middle = self.repo('middle')
+        self.add_submodule(self.middle, self.leaf, 'nested leaf')
+        self.sdk = self.repo('sdk')
+        self.add_submodule(self.sdk, self.middle, 'first level')
+        self.git(self.sdk, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '--recursive')
+        self.head = self.git(self.sdk, 'rev-parse', 'HEAD').decode().strip()
+        self.nested = self.sdk / 'first level' / 'nested leaf'
+    def git(self, repo, *args):
+        return subprocess.check_output(['git', '-C', str(repo), *args], stderr=subprocess.STDOUT)
+    def repo(self, name):
+        repo = self.root / name
+        repo.mkdir()
+        self.git(repo, 'init', '-q')
+        self.git(repo, 'config', 'user.name', 'Fixture')
+        self.git(repo, 'config', 'user.email', 'fixture@example.invalid')
+        (repo / '.gitignore').write_text('ignored.hpp\n', encoding='utf-8')
+        (repo / 'tracked.hpp').write_text('original\n', encoding='utf-8')
+        self.git(repo, 'add', '.')
+        self.git(repo, 'commit', '-qm', 'fixture')
+        return repo
+    def add_submodule(self, repo, child, path):
+        self.git(repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', str(child), path)
+        self.git(repo, 'commit', '-qam', 'add submodule')
+    def check(self):
+        pin(self.sdk, self.head, recurse=True)
+    def test_clean_recursive(self):
+        self.check()
+    def test_untracked_root(self):
+        (self.sdk / 'extra.hpp').write_text('unexpected', encoding='utf-8')
+        with self.assertRaisesRegex(SystemExit, 'Unexpected SDK source entries'):
+            self.check()
+    def test_ignored_nested(self):
+        (self.nested / 'ignored.hpp').write_text('unexpected', encoding='utf-8')
+        self.assertEqual(self.git(self.sdk, 'status', '--porcelain', '--untracked-files=no'), b'')
+        with self.assertRaisesRegex(SystemExit, 'Unexpected SDK source entries'):
+            self.check()
+    def test_tracked_nested(self):
+        (self.nested / 'tracked.hpp').write_text('changed', encoding='utf-8')
+        with self.assertRaisesRegex(SystemExit, 'SDK tracked changes'):
+            self.check()
+    def test_wrong_head(self):
+        with self.assertRaisesRegex(SystemExit, 'SDK pin mismatch'):
+            pin(self.sdk, '0'*40, recurse=True)
 
 
 class ValidatorSummaryTest(unittest.TestCase):

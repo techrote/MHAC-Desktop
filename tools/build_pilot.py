@@ -14,11 +14,24 @@ def run(*args, capture=False):
     print("+", *map(str, args), flush=True)
     return subprocess.check_output(list(map(str,args)), text=True).strip() if capture else subprocess.run(list(map(str,args)), check=True)
 
-def pin(path, sha):
+def pin(path, sha, *, recurse=False):
     if run("git", "-C", path, "rev-parse", "HEAD", capture=True) != sha:
         raise SystemExit("SDK pin mismatch: " + str(path))
     if run("git", "-C", path, "status", "--porcelain", "--untracked-files=no", capture=True):
         raise SystemExit("SDK tracked changes: " + str(path))
+    # No exclusion patterns: ignored files can also change compiler include resolution.
+    if subprocess.check_output(["git", "-C", str(path), "ls-files", "--others", "-z"]):
+        raise SystemExit("Unexpected SDK source entries: " + str(path))
+    if recurse:
+        entries = subprocess.check_output(["git", "-C", str(path), "ls-tree", "-r", "-z", sha])
+        for entry in entries.split(b"\0"):
+            if not entry:
+                continue
+            meta, name = entry.split(b"\t", 1)
+            mode, kind, expected = meta.decode("ascii").split()
+            if mode == "160000" and kind == "commit":
+                pin(path / name.decode("utf-8"), expected, recurse=True)
+
 
 def verify_desktop_inputs(root, source_sha):
     """Bind raw producer inputs to the named commit, not just Git's normalized status."""
@@ -84,7 +97,7 @@ def main():
         raise SystemExit("Use a new build directory")
     source_sha = run("git", "-C", ROOT, "rev-parse", "HEAD", capture=True)
     verify_desktop_inputs(ROOT, source_sha)
-    pin(sdk, CAT["sdk"]["root"])
+    pin(sdk, CAT["sdk"]["root"], recurse=True)
     for name, sha in CAT["sdk"]["gitlinks"].items():
         pin(sdk / name, sha)
     submodules = run("git", "-C", sdk, "submodule", "status", "--recursive", capture=True)
