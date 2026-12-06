@@ -20,6 +20,31 @@ This documents a possible owner-local build from the eventual explicitly accepte
 
 Prerequisites: Git, Python (CI pins Windows 3.12.10 / Linux 3.12.16), CMake 3.31.6; Windows x64 Visual Studio 2022 C++ desktop workload, MSVC and Windows SDK (use a VS developer terminal); Linux x86-64 compiler, Ninja 1.11.1.3 and native SDK build prerequisites. The exact CI dependency setup is in [formant-pilot.yml](../.github/workflows/formant-pilot.yml). The following commands work as single-line commands in PowerShell or Bash, from a new empty parent directory, with no existing output paths. Replace OWNER_ACCEPTED_SHA with the full SHA communicated by the owner after acceptance; do not use a moving branch head.
 
+Before running any clone or recursive submodule update, set the same process-scoped Git configuration used by CI. Use a dedicated disposable terminal with no pre-existing `GIT_CONFIG_COUNT` overrides; do not change global Git configuration. Keep these variables set for the entire procedure, including all subprocesses. Clone-local configuration alone does not propagate to newly cloned nested SDK submodules. See the [Foundry reproduction](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7451205701).
+
+PowerShell:
+
+```powershell
+$env:GIT_CONFIG_COUNT = '3'
+$env:GIT_CONFIG_KEY_0 = 'core.longpaths'
+$env:GIT_CONFIG_VALUE_0 = 'true'
+$env:GIT_CONFIG_KEY_1 = 'core.autocrlf'
+$env:GIT_CONFIG_VALUE_1 = 'false'
+$env:GIT_CONFIG_KEY_2 = 'core.eol'
+$env:GIT_CONFIG_VALUE_2 = 'lf'
+```
+
+Bash:
+
+```bash
+export GIT_CONFIG_COUNT=3
+export GIT_CONFIG_KEY_0=core.longpaths GIT_CONFIG_VALUE_0=true
+export GIT_CONFIG_KEY_1=core.autocrlf GIT_CONFIG_VALUE_1=false
+export GIT_CONFIG_KEY_2=core.eol GIT_CONFIG_VALUE_2=lf
+```
+
+Then run the common sequence below. Close the dedicated terminal when finished to discard the process-only overrides.
+
 ```text
 git clone --config core.autocrlf=false --config core.eol=lf --no-checkout https://github.com/techrote/MHAC-Desktop.git mhac-desktop
 git -C mhac-desktop checkout --detach OWNER_ACCEPTED_SHA
