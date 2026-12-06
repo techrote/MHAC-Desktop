@@ -60,6 +60,13 @@ def stage(bundle, output, source_sha, module_sha, sdk_lock, sdk_license, rights,
         raise ValueError('Unexpected SDK folder decoration')
     for k in decoration:
         del payload[k]
+    # The frozen native Windows/Linux builds contained exactly these four files
+    # after optional SDK decoration removal. Do not copy unreviewed assets,
+    # executables or other resources into the QA archive by default.
+    allowed = {mod, 'Contents/Resources/SDK-LOCK.txt',
+               'Contents/Resources/LICENSE.txt', 'Contents/Resources/moduleinfo.json'}
+    if set(payload) != allowed:
+        raise ValueError('Unexpected bundle payload: ' + repr(sorted(set(payload) - allowed)))
     receipt = {'schema': 1, 'status': 'QA_HOLD_NOT_ACCEPTED', 'source_sha': source_sha,
                'platform': platform, 'module': BUNDLE + '/' + mod, 'module_sha256': module_sha,
                'bundle_files': {k: digest(v) for k, v in payload.items()},

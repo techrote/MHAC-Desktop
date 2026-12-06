@@ -100,6 +100,22 @@ class StageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'additional module'):
             self.invoke(b, 'linux')
 
+    def test_reject_unreviewed_payload(self):
+        for platform in MODULES:
+            b = self.fixture(platform)
+            for rel in ('Contents/Resources/unreviewed.wav',
+                        'Contents/Resources/helper.exe',
+                        'Contents/Resources/libextra.so.1',
+                        'Contents/Resources/NOTICE.txt'):
+                with self.subTest(platform=platform, rel=rel):
+                    p = b / rel
+                    p.write_bytes(b'unreviewed synthetic fixture')
+                    with self.assertRaisesRegex(ValueError, 'Unexpected bundle payload'):
+                        self.invoke(b, platform)
+                    self.assertFalse((self.root / ('out-' + platform)).exists())
+                    self.assertEqual(p.read_bytes(), b'unreviewed synthetic fixture')
+                    p.unlink()
+
     def test_reject_symlink(self):
         b = self.fixture('linux')
         (b / 'link').symlink_to(b / 'Contents', target_is_directory=True)
