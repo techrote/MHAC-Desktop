@@ -1,16 +1,39 @@
 # Formant Insert pilot — Refs #1
 
-HOLD. The catalogue identifies the intended plugin, not an imported or accepted implementation.
+**Draft/HOLD.** The standalone source intake exists on Draft PR #2; this is not an accepted or released plugin. Main remains policy-only. Harmonic Aperture is deferred.
 
-The selected historical Windows producer [47487653590](https://github.com/techrote/MachineHumanAudioCybersemiotics/actions/runs/47487653590) completed successfully, with execution 566e1f603acd1a038c50f5791a20264a6c53ce0b and source checkout 594fc95e2bab9f84fb583c2408a3ef4223994083. The producer workflow generates corrected automation, live recall, rate and host-ingress derivatives; simply copying the 004 wrapper will not reproduce that artifact. Historical selected wrapper blob 460f9806715ca9f09ccc432fd2af499072f34b8a; generated core c61a8602730d108057bce0029527ead32ee1e03e. These are reference identities only; a later eligible corrective source must have its own exact provenance and tests.
+The selected historical Windows producer [47487653590](https://github.com/techrote/MachineHumanAudioCybersemiotics/actions/runs/47487653590) completed successfully, with execution `566e1f603acd1a038c50f5791a20264a6c53ce0b` and source checkout `594fc95e2bab9f84fb583c2408a3ef4223994083`. The producer workflow generates corrected automation, live recall, rate and host-ingress derivatives; simply copying the 004 wrapper will not reproduce that artifact. Historical selected wrapper blob `460f9806715ca9f09ccc432fd2af499072f34b8a`; generated core `c61a8602730d108057bce0029527ead32ee1e03e`. See [Foundry source receipt](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7441044784), the plugin source manifest, provenance and rights records. A later corrective source must have its own exact provenance and tests. Preserve CIDs, IDs 3100–3105 and the 36-byte FM01 state.
 
-Foundry owns the plugin directory, including CMakeLists.txt, source/formant_morph.cpp and source/insert.hpp (or a coordinated explicit interface change), portable native probes, source/derivative inventory and rights/notice record. No placeholder DSP. Preserve class and parameter IDs and FM01 state semantics. Mergedown owns catalogue, shared build driver and workflow. Host independently evaluates native modules and actual saved component bytes; old active-save results do not establish stopped-save fidelity. No legacy merge prerequisite.
+## Frozen evidence and remaining gates
 
-## Platform build contract
-A source intake must supply the four native test targets and the MHACFormantInsert target and official validator. Both platforms use the same SDK pin and source tree. CI validates checkout and compiles/runs tests and official validator, but is not independent application-host acceptance. Windows historical test-only stack correction must be reviewed in the portable CMake target definitions (not applied to production plugin or ignored on failure). Linux GUI host prerequisites and actual host campaign belong to the Host lane. No binary artifacts uploaded to this public repository; private owner distribution channel remains an explicit prerequisite. No source license assumed.
+The [integrated native campaign](https://github.com/techrote/MHAC-Desktop/actions/runs/47574768468) at `c598dd04f64c40582f71ec4fefe9df64f4cac7e0` produced Windows and Linux build/CTest (4/4), built/extracted validator (47/47), active-save and instrumented Element corrected preset scoped PASS, but stopped-save FAIL on both targets. The [Independent Host receipt](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7446719183) is not stock-host acceptance. The subsequent custody changes at `3790023326e614541e2460e0104ef41fcd320b5d` have [17/17 committed producer fixture tests PASS](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7450533942) on Linux, and [separate Host inventory review](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7450776479); no native platform credit for that successor. See the issue for live heads rather than treating these frozen identities as current.
 
-## Outstanding gates
-- Foundry: verify rights and complete exact portable source intake and preserved notices.
-- Mergedown: execute both build/validator lanes after actual intake; bind exact build and bundle identities, prepare private extracted package route.
-- Host: actual Windows and Linux native active/stopped-save, audio, state/automation and adverse controls; exact extracted package acceptance and independent scoped review.
-- Owner: evaluation after gates; no automatic merge, release, tag or catalogue expansion.
+- Dot: executable paired stopped-save causal successor; no competing correction.
+- Foundry: plugin source, provenance, rights/notice closure and any coordinated plugin repair.
+- Mergedown: shared build/CI/catalogue and one changed dual-platform native campaign; private retrievable package custody.
+- Independent Host: exact extracted-bundle native behavior and independent scoped adjudication. An eligible separate reviewer is still required.
+- Owner: evaluation and next catalogue decision only after all gates pass. No merge, tag, release, public binary upload or physical acceptance.
+
+## Reproducible local build procedure — preparation only
+
+This documents a possible owner-local build from the eventual explicitly accepted exact candidate. It is **not** an instruction to install, audition or distribute the current HOLD pilot, and does not replace the private retrieval or native acceptance gates. No SDK source or binary is redistributed by these commands. Use the pinned upstream license and the pilot rights record; do not copy older plug-in packages.
+
+Prerequisites: Git, Python (CI pins Windows 3.12.10 / Linux 3.12.16), CMake 3.31.6; Windows x64 Visual Studio 2022 C++ desktop workload, MSVC and Windows SDK (use a VS developer terminal); Linux x86-64 compiler, Ninja 1.11.1.3 and native SDK build prerequisites. The exact CI dependency setup is in [formant-pilot.yml](../.github/workflows/formant-pilot.yml). The following commands work as single-line commands in PowerShell or Bash, from a new empty parent directory, with no existing output paths. Replace OWNER_ACCEPTED_SHA with the full SHA communicated by the owner after acceptance; do not use a moving branch head.
+
+```text
+git clone --config core.autocrlf=false --config core.eol=lf --no-checkout https://github.com/techrote/MHAC-Desktop.git mhac-desktop
+git -C mhac-desktop checkout --detach OWNER_ACCEPTED_SHA
+git -C mhac-desktop rev-parse HEAD
+git clone --config core.autocrlf=false --config core.eol=lf --depth 1 --branch v3.8.0_build_66 https://github.com/steinbergmedia/vst3sdk.git sdk380
+git -C sdk380 submodule update --init --recursive --depth 1
+git -C sdk380 rev-parse HEAD
+cd mhac-desktop
+python -X pycache_prefix=../mhac-pycache -m unittest discover -s tools -p test_stage_pilot.py -v
+python -X pycache_prefix=../mhac-pycache tools/build_pilot.py --sdk ../sdk380 --build ../formant-build --handoff ../formant-qa
+```
+
+Stop after any nonzero exit or identity mismatch. The first rev-parse must equal the approved Desktop SHA and the second must equal `9fad9770f2ae8542ab1a548a68c1ad1ac690abe0`. The driver checks the complete pinned SDK gitlink set in catalogue.json and raw Desktop inputs, compiles the four native test targets and the plug-in, then runs the built and locally extracted SDK validator. Do not bypass an error or reuse a dirty checkout, a prior cache, build directory or handoff. No prior plugin should be present in the isolated scan root.
+
+Expected outputs on success: sibling `formant-qa/Formant-Insert-QA-HOLD.zip`, `formant-qa/qa-receipt.json`, and `formant-qa/scan/MHACFormantInsert.vst3`. The archive remains QA HOLD; the receipt supplies source, platform, module and file hashes plus omitted optional Windows decorations. Keep these outputs local; do not upload them to this public repository. Preserve the build and validator logs. [Same-job QA custody](qa-custody.md) describes the additional independent host checks. Owner-local builds produce their own module identities; historical binary hashes cannot authenticate a newly compiled module.
+
+The local command sequence is documented from the committed driver and pinned CI workflow, not a new native Windows/Linux execution or evidence of private package retrieval.
