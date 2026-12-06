@@ -3,8 +3,9 @@ import subprocess
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from stage_pilot import BUNDLE, MODULES, digest, stage
-from build_pilot import verify_desktop_inputs
+from build_pilot import verify_desktop_inputs, load_stage
 
 
 class StageTest(unittest.TestCase):
@@ -45,6 +46,45 @@ class StageTest(unittest.TestCase):
                 self.assertEqual(z.read(BUNDLE + '/' + MODULES[platform]), self.binary)
             with self.assertRaises(FileExistsError):
                 self.invoke(bundle, platform)
+
+    def test_omit_exact_windows_decoration(self):
+        b = self.fixture('win32')
+        decorations = {'PlugIn.ico': b'fixture icon', 'desktop.ini': b'fixture ini'}
+        for k, v in decorations.items():
+            (b / k).write_bytes(v)
+        expected = {k: digest(v) for k, v in decorations.items()}
+        with patch('stage_pilot.WINDOWS_DECORATION', expected):
+            p = self.invoke(b, 'win32')
+        self.assertEqual(p.read_bytes(), self.binary)
+        scan = p.parents[2]
+        import json
+        receipt = json.loads((self.root / 'out-win32' / 'qa-receipt.json').read_text())
+        self.assertEqual(receipt['omitted_sdk_folder_decoration'], expected)
+        with zipfile.ZipFile(self.root / 'out-win32' / 'Formant-Insert-QA-HOLD.zip') as z:
+            for k, v in decorations.items():
+                self.assertEqual((b / k).read_bytes(), v)
+                self.assertFalse((scan / k).exists())
+                self.assertNotIn(BUNDLE + '/' + k, z.namelist())
+                self.assertNotIn(k, receipt['bundle_files'])
+
+    def test_reject_partial_or_changed_decoration(self):
+        b = self.fixture('win32')
+        (b / 'PlugIn.ico').write_bytes(b'icon')
+        expected = {'PlugIn.ico': digest(b'icon'), 'desktop.ini': digest(b'ini')}
+        with patch('stage_pilot.WINDOWS_DECORATION', expected):
+            with self.assertRaisesRegex(ValueError, 'folder decoration'):
+                self.invoke(b, 'win32')
+            (b / 'desktop.ini').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'folder decoration'):
+                self.invoke(b, 'win32')
+
+    def test_reject_linux_decoration(self):
+        b = self.fixture('linux')
+        for k, v in {'PlugIn.ico': b'icon', 'desktop.ini': b'ini'}.items():
+            (b / k).write_bytes(v)
+        with patch('stage_pilot.WINDOWS_DECORATION', {'PlugIn.ico': digest(b'icon'), 'desktop.ini': digest(b'ini')}):
+            with self.assertRaisesRegex(ValueError, 'folder decoration'):
+                self.invoke(b, 'linux')
 
     def test_reject_wrong_module(self):
         with self.assertRaisesRegex(ValueError, 'module identity'):
@@ -89,6 +129,20 @@ class DesktopInputTest(unittest.TestCase):
     def check(self):
         verify_desktop_inputs(self.root,self.head)
     def test_clean(self): self.check()
+    def test_source_only_stage_loader(self):
+        import os
+        import py_compile
+        p = self.root / 'tools/stage_pilot.py'
+        p.write_bytes(b'def stage(): return "old"\n')
+        st = p.stat()
+        py_compile.compile(str(p), doraise=True)
+        p.write_bytes(b'def stage(): return "new"\n')
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.git('add', str(p))
+        self.git('commit', '-qm', 'source only')
+        self.head = self.git('rev-parse', 'HEAD').decode().strip()
+        self.check()
+        self.assertEqual(load_stage(self.root)(), 'new')
     def test_normalized_crlf(self):
         self.input.write_bytes(b'line\r\n')
         self.assertEqual(self.git('hash-object', str(self.input)).strip(), self.git('rev-parse', 'HEAD:plugins/formant-insert/input.hpp').strip())

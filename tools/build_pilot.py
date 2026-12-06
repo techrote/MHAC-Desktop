@@ -6,7 +6,6 @@ import pathlib
 import re
 import subprocess
 import sys
-from stage_pilot import stage
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CAT = json.loads((ROOT / "catalogue.json").read_text(encoding="utf-8"))
@@ -54,6 +53,14 @@ def verify_desktop_inputs(root, source_sha):
             raise SystemExit("Unexpected Desktop source entry: " + p.relative_to(root).as_posix())
     if git("diff", "--cached", "--name-only", "-z", source_sha, "--", *paths):
         raise SystemExit("Staged Desktop input changes")
+
+
+def load_stage(root):
+    """Compile verified stage source directly, never a reused checkout's pyc."""
+    path = root / "tools/stage_pilot.py"
+    namespace = {"__name__": "stage_pilot", "__file__": str(path)}
+    exec(compile(path.read_bytes(), str(path), "exec"), namespace)
+    return namespace["stage"]
 
 
 def main():
@@ -112,7 +119,7 @@ def main():
             print("bundle sha256", hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(bundles[0]))
     verify_desktop_inputs(ROOT, source_sha)
     if a.handoff is not None:
-        isolated = stage(bundles[0], a.handoff.resolve(), source_sha, module_sha,
+        isolated = load_stage(ROOT)(bundles[0], a.handoff.resolve(), source_sha, module_sha,
                          (source / "SDK-LOCK.txt").read_bytes(), (sdk / "LICENSE.txt").read_bytes(),
                          (source / "RIGHTS-AND-NOTICES.md").read_bytes())
         validate(isolated.parents[2])

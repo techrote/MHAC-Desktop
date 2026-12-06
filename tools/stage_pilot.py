@@ -11,6 +11,13 @@ MODULES = {'win32': 'Contents/x86_64-win/MHACFormantInsert.vst3',
            'linux': 'Contents/x86_64-linux/MHACFormantInsert.so'}
 
 
+# Optional pinned SDK Windows folder branding, not needed for VST3 operation.
+WINDOWS_DECORATION = {
+    'PlugIn.ico': '1dda09aceb9fa930a3894cce4ad57edd8fa48ce58157c97ba5f971d2d4e79821',
+    'desktop.ini': '3f3d19c85c40231d4dec0c6526b77d8325031eb7d52fcf141d68feaa3a88547f',
+}
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -45,10 +52,18 @@ def stage(bundle, output, source_sha, module_sha, sdk_lock, sdk_license, rights,
             raise ValueError('Missing or mismatched upstream notice/lock: ' + rel)
     if not rights or not payload.get('Contents/Resources/moduleinfo.json'):
         raise ValueError('Missing rights record or module metadata')
+    # Preserve the built bundle; omit only the exact known optional pair from
+    # the staged copy. A partial, unexpected or altered decoration fails closed.
+    decoration = {k: digest(v) for k, v in payload.items()
+                  if k.casefold() in {p.casefold() for p in WINDOWS_DECORATION}}
+    if decoration and (platform != 'win32' or decoration != WINDOWS_DECORATION):
+        raise ValueError('Unexpected SDK folder decoration')
+    for k in decoration:
+        del payload[k]
     receipt = {'schema': 1, 'status': 'QA_HOLD_NOT_ACCEPTED', 'source_sha': source_sha,
                'platform': platform, 'module': BUNDLE + '/' + mod, 'module_sha256': module_sha,
                'bundle_files': {k: digest(v) for k, v in payload.items()},
-               'rights_sha256': digest(rights)}
+               'rights_sha256': digest(rights), 'omitted_sdk_folder_decoration': decoration}
     members = {BUNDLE + '/' + k: v for k, v in payload.items()}
     members['RIGHTS-AND-NOTICES.md'] = rights
     members['qa-receipt.json'] = (json.dumps(receipt, indent=2, sort_keys=True) + '\n').encode()
