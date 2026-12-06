@@ -117,17 +117,24 @@ def preset_component(path):
     data = path.read_bytes()
     require(data[:4] == b"VST3" and data[8:40].decode("ascii").upper() == CID,
             "native preset magic or class ID mismatch")
+    require(struct.unpack_from("<I", data, 4)[0] == 1, "native preset format version mismatch")
     offset = struct.unpack_from("<Q", data, 40)[0]
     require(48 <= offset <= len(data)-8 and data[offset:offset+4] == b"List",
             "native preset index invalid")
     count = struct.unpack_from("<I", data, offset+4)[0]
     require(1 <= count <= 64 and offset+8+20*count == len(data), "native preset index length mismatch")
     chunks = []
+    extents = []
     for i in range(count):
         kind, start, size = struct.unpack_from("<4sQQ", data, offset+8+20*i)
         require(48 <= start <= offset and size <= offset-start, "native preset chunk extent invalid")
+        if size:
+            extents.append((start, start+size))
         if kind == b"Comp":
             chunks.append(data[start:start+size])
+    extents.sort()
+    require(all(a[1] <= b[0] for a,b in zip(extents, extents[1:])),
+            "native preset nonempty chunk extents overlap")
     require(len(chunks) == 1, "native preset must have one component chunk")
     return component(chunks[0])
 
@@ -545,7 +552,28 @@ def self_test():
         preset.write_bytes(b"VST3"+struct.pack("<I",1)+CID.encode()+struct.pack("<Q",48+len(raw))
                            +raw+b"List"+struct.pack("<I",1)+struct.pack("<4sQQ",b"Comp",48,len(raw)))
         assert preset_component(preset)["status"] == "PASS"
-        preset.write_bytes(preset.read_bytes()+b"\0")
+        # Validate emitted v1 framing, not arbitrary native import support.
+        comp = (b"Comp", 48, len(raw))
+        cont = (b"Cont", 48+len(raw), 4)
+        def framed(version, entries):
+            payload = raw+b"abcd"
+            return (b"VST3"+struct.pack("<I",version)+CID.encode()+struct.pack("<Q",48+len(payload))
+                    +payload+b"List"+struct.pack("<I",len(entries))
+                    +b"".join(struct.pack("<4sQQ",*entry) for entry in entries))
+        for entries in ((comp, cont), (cont, comp), (comp, (b"Cont",48,0))):
+            preset.write_bytes(framed(1, entries))
+            assert preset_component(preset)["status"] == "PASS"
+        for version, entries in ((0,(comp,cont)), (2147483647,(comp,cont)),
+                                 (1,(comp,(b"Cont",48,len(raw)))),
+                                 (1,(comp,(b"Cont",48+len(raw)-1,4))),
+                                 (1,(comp,comp)), (1,(comp,(b"Cont",48+len(raw),5)))):
+            preset.write_bytes(framed(version, entries))
+            try:
+                preset_component(preset)
+            except ValueError:
+                continue
+            raise AssertionError("invalid emitted preset framing admitted")
+        preset.write_bytes(framed(1,(comp,cont))+b"\0")
         try:
             preset_component(preset)
         except ValueError:
