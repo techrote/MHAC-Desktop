@@ -1,0 +1,70 @@
+# Formant Insert pilot — Refs #1
+
+**Draft/HOLD.** The standalone source intake exists on Draft PR #2; this is not an accepted or released plugin. Main remains policy-only. Harmonic Aperture is deferred.
+
+The selected historical Windows producer [47487653590](https://github.com/techrote/MachineHumanAudioCybersemiotics/actions/runs/47487653590) completed successfully, with execution `566e1f603acd1a038c50f5791a20264a6c53ce0b` and source checkout `594fc95e2bab9f84fb583c2408a3ef4223994083`. The producer workflow generates corrected automation, live recall, rate and host-ingress derivatives; simply copying the 004 wrapper will not reproduce that artifact. Historical selected wrapper blob `460f9806715ca9f09ccc432fd2af499072f34b8a`; generated core `c61a8602730d108057bce0029527ead32ee1e03e`. See [Foundry source receipt](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7441044784), the plugin source manifest, provenance and rights records. A later corrective source must have its own exact provenance and tests. Preserve CIDs, IDs 3100–3105 and the 36-byte FM01 state.
+
+## Frozen evidence and remaining gates
+
+The [integrated native campaign](https://github.com/techrote/MHAC-Desktop/actions/runs/47574768468) at `c598dd04f64c40582f71ec4fefe9df64f4cac7e0` produced Windows and Linux build/CTest (4/4), built/extracted validator (47/47), active-save and instrumented Element corrected preset scoped PASS, but stopped-save FAIL on both targets. The [Independent Host receipt](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7446719183) is not stock-host acceptance. The subsequent custody changes at `3790023326e614541e2460e0104ef41fcd320b5d` have [17/17 committed producer fixture tests PASS](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7450533942) on Linux, and [separate Host inventory review](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7450776479); no native platform credit for that successor. See the issue for live heads rather than treating these frozen identities as current.
+
+- Dot: executable paired stopped-save causal successor; no competing correction.
+- Foundry: plugin source, provenance, rights/notice closure and any coordinated plugin repair.
+- Mergedown: shared build/CI/catalogue and one changed dual-platform native campaign; private retrievable package custody.
+- Independent Host: exact extracted-bundle native behavior and independent scoped adjudication. An eligible separate reviewer is still required.
+- Owner: evaluation and next catalogue decision only after all gates pass. No merge, tag, release, public binary upload or physical acceptance.
+
+## Reproducible local build procedure — preparation only
+
+This documents a possible owner-local build from the eventual explicitly accepted exact candidate. It is **not** an instruction to install, audition or distribute the current HOLD pilot, and does not replace the private retrieval or native acceptance gates. No SDK source or binary is redistributed by these commands. Use the pinned upstream license and the pilot rights record; do not copy older plug-in packages.
+
+Prerequisites: Git, Python (CI pins Windows 3.12.10 / Linux 3.12.16), CMake 3.31.6; Windows x64 Visual Studio 2022 C++ desktop workload, MSVC and Windows SDK (use a VS developer terminal); Linux x86-64 compiler, Ninja 1.11.1.3 and native SDK build prerequisites. The exact CI dependency setup is in [formant-pilot.yml](../.github/workflows/formant-pilot.yml). The following commands work as single-line commands in PowerShell or Bash, from a new empty parent directory, with no existing output paths. Replace OWNER_ACCEPTED_SHA with the full SHA communicated by the owner after acceptance; do not use a moving branch head.
+
+Before running any clone or recursive submodule update, set the same process-scoped Git configuration used by CI. Use a dedicated disposable terminal with no pre-existing `GIT_CONFIG_COUNT` overrides; do not change global Git configuration. Keep these variables set for the entire procedure, including all subprocesses. Clone-local configuration alone does not propagate to newly cloned nested SDK submodules. See the [Foundry reproduction](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7451205701).
+
+PowerShell:
+
+```powershell
+$env:GIT_CONFIG_COUNT = '3'
+$env:GIT_CONFIG_KEY_0 = 'core.longpaths'
+$env:GIT_CONFIG_VALUE_0 = 'true'
+$env:GIT_CONFIG_KEY_1 = 'core.autocrlf'
+$env:GIT_CONFIG_VALUE_1 = 'false'
+$env:GIT_CONFIG_KEY_2 = 'core.eol'
+$env:GIT_CONFIG_VALUE_2 = 'lf'
+```
+
+Bash:
+
+```bash
+export GIT_CONFIG_COUNT=3
+export GIT_CONFIG_KEY_0=core.longpaths GIT_CONFIG_VALUE_0=true
+export GIT_CONFIG_KEY_1=core.autocrlf GIT_CONFIG_VALUE_1=false
+export GIT_CONFIG_KEY_2=core.eol GIT_CONFIG_VALUE_2=lf
+```
+
+Then run the common sequence below. Close the dedicated terminal when finished to discard the process-only overrides.
+
+```text
+git clone --config core.autocrlf=false --config core.eol=lf --no-checkout https://github.com/techrote/MHAC-Desktop.git mhac-desktop
+git -C mhac-desktop checkout --detach OWNER_ACCEPTED_SHA
+git -C mhac-desktop rev-parse HEAD
+git clone --config core.autocrlf=false --config core.eol=lf --depth 1 --branch v3.8.0_build_66 https://github.com/steinbergmedia/vst3sdk.git sdk380
+git -C sdk380 submodule update --init --recursive --depth 1
+git -C sdk380 rev-parse HEAD
+cd mhac-desktop
+python -X pycache_prefix=../mhac-pycache -m unittest discover -s tools -p test_stage_pilot.py -v
+python -X pycache_prefix=../mhac-pycache tools/build_pilot.py --sdk ../sdk380 --build ../formant-build --handoff ../formant-qa
+```
+
+Stop after any nonzero exit or identity mismatch. The first rev-parse must equal the approved Desktop SHA and the second must equal `9fad9770f2ae8542ab1a548a68c1ad1ac690abe0`. The driver checks the complete pinned SDK gitlink set in catalogue.json, rejects unexpected untracked or ignored files and assume-unchanged/skip-worktree index flags in the SDK root and every pinned nested submodule, authenticates ordinary tracked SDK files against their raw committed blobs under the documented LF policy, and checks raw Desktop inputs, compiles the four native test targets and the plug-in, then runs the built and locally extracted SDK validator. Do not bypass an error or reuse a dirty checkout, a prior cache, build directory or handoff. If SDK checkout filters, explicit upstream attributes or a nonordinary tracked entry prevent raw equality, retain the mismatch and obtain a source-policy adjudication rather than normalizing it silently. The guard is a pre-build snapshot, not protection against concurrent changes. No prior plugin should be present in the isolated scan root.
+
+Expected outputs on success: sibling `formant-qa/Formant-Insert-QA-HOLD.zip`, `formant-qa/qa-receipt.json`, and `formant-qa/scan/MHACFormantInsert.vst3`. The archive remains QA HOLD; the receipt supplies source, platform, module and file hashes plus omitted optional Windows decorations. Keep these outputs local; do not upload them to this public repository. Preserve the build and validator logs. [Same-job QA custody](qa-custody.md) describes the additional independent host checks. Owner-local builds produce their own module identities; historical binary hashes cannot authenticate a newly compiled module.
+
+### Windows runtime prerequisite — pending final module inspection
+
+The [historical selected producer inspection](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7452007622) found AMD64 imports of MSVCP140.dll, VCRUNTIME140.dll, VCRUNTIME140_1.dll and UCRT API sets. That is not an import receipt for the new Desktop binary. The Windows build driver now runs the Visual Studio developer-terminal `dumpbin.exe /DEPENDENTS` tool on the exact extracted module after SDK validation, checking the module SHA-256 against the built identity first. Preserve that report and its hash; review actual imports from the final accepted build, including any additional runtime dependencies. Static import inspection is not native host or clean-machine execution.
+
+For a Windows x64 candidate with those MSVC v14 dependencies, the owner machine needs a supported x64 Visual C++ v14 runtime at least as recent as the build toolset. Use Microsoft's [official runtime guidance](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/) if necessary after acceptance. Do not copy runtime DLLs into the bundle, vendor an installer, or install anything automatically. Final Desktop dependency evidence is still NOT RUN; the historical import list does not certify the current candidate.
+
+The local command sequence is documented from the committed driver and pinned CI workflow, not a new native Windows/Linux execution or evidence of private package retrieval.
