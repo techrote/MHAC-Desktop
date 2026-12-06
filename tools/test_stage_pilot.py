@@ -1,8 +1,10 @@
 import pathlib
+import subprocess
 import tempfile
 import unittest
 import zipfile
 from stage_pilot import BUNDLE, MODULES, digest, stage
+from build_pilot import verify_desktop_inputs
 
 
 class StageTest(unittest.TestCase):
@@ -63,6 +65,53 @@ class StageTest(unittest.TestCase):
         (b / 'link').symlink_to(b / 'Contents', target_is_directory=True)
         with self.assertRaisesRegex(ValueError, 'Nonordinary'):
             self.invoke(b, 'linux')
+
+
+class DesktopInputTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = pathlib.Path(self.tmp.name)
+        self.git('init', '-q')
+        self.git('config','user.email','fixture@example.invalid')
+        self.git('config','user.name','Fixture')
+        self.git('config','core.autocrlf','false')
+        for rel, data in {'plugins/formant-insert/input.hpp':b'line\n', 'catalogue.json':b'{}\n', 'tools/build_pilot.py':b'# build\n', 'tools/stage_pilot.py':b'# stage\n', '.gitattributes':b'*.hpp text eol=lf\n', '.gitignore':b'*.generated\n'}.items():
+            p=self.root/rel
+            p.parent.mkdir(parents=True,exist_ok=True)
+            p.write_bytes(data)
+        self.git('add','.')
+        self.git('commit','-qm','fixture')
+        self.head=self.git('rev-parse','HEAD').decode().strip()
+        self.input=self.root/'plugins/formant-insert/input.hpp'
+    def git(self,*args):
+        return subprocess.check_output(['git','-C',str(self.root),*args])
+    def check(self):
+        verify_desktop_inputs(self.root,self.head)
+    def test_clean(self): self.check()
+    def test_normalized_crlf(self):
+        self.input.write_bytes(b'line\r\n')
+        self.assertEqual(self.git('hash-object', str(self.input)).strip(), self.git('rev-parse', 'HEAD:plugins/formant-insert/input.hpp').strip())
+        with self.assertRaisesRegex(SystemExit,'raw input mismatch'): self.check()
+    def test_dirty_driver(self):
+        (self.root/'tools/build_pilot.py').write_bytes(b'# changed\n')
+        with self.assertRaisesRegex(SystemExit,'raw input mismatch'): self.check()
+    def test_missing(self):
+        self.input.unlink()
+        with self.assertRaisesRegex(SystemExit,'Nonordinary'): self.check()
+    def test_ignored_extra(self):
+        self.input.with_name('extra.generated').write_bytes(b'extra')
+        self.assertEqual(self.git('status','--porcelain'),b'')
+        with self.assertRaisesRegex(SystemExit,'Unexpected'): self.check()
+    def test_staged_only(self):
+        self.input.write_bytes(b'changed\n'); self.git('add',str(self.input)); self.input.write_bytes(b'line\n')
+        with self.assertRaisesRegex(SystemExit,'Staged'): self.check()
+    def test_other_head(self):
+        self.git('commit','--allow-empty','-qm','new')
+        with self.assertRaisesRegex(SystemExit,'checkout changed'): self.check()
+    def test_unrelated_output(self):
+        (self.root/'research-intake').mkdir(); (self.root/'research-intake'/'output').write_bytes(b'output')
+        self.check()
 
 
 if __name__ == '__main__':

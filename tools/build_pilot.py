@@ -21,6 +21,41 @@ def pin(path, sha):
     if run("git", "-C", path, "status", "--porcelain", "--untracked-files=no", capture=True):
         raise SystemExit("SDK tracked changes: " + str(path))
 
+def verify_desktop_inputs(root, source_sha):
+    """Bind raw producer inputs to the named commit, not just Git's normalized status."""
+    paths = ("plugins/formant-insert", "catalogue.json", "tools/build_pilot.py", "tools/stage_pilot.py")
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(root), *args])
+    if git("rev-parse", "HEAD").decode().strip() != source_sha:
+        raise SystemExit("Desktop checkout changed")
+    entries = git("ls-tree", "-r", "-z", source_sha, "--", *paths)
+    found = set()
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        meta, name = entry.split(b"\t", 1)
+        mode, kind, expected = meta.decode("ascii").split()
+        rel = name.decode("utf-8")
+        p = root / rel
+        if (mode not in ("100644", "100755") or kind != "blob" or not p.is_file()
+                or any(q.is_symlink() for q in (p, *p.parents) if q != root and root in q.parents)):
+            raise SystemExit("Nonordinary Desktop input: " + rel)
+        data = p.read_bytes()
+        actual = hashlib.sha1(("blob %d\0" % len(data)).encode() + data).hexdigest()
+        if actual != expected:
+            raise SystemExit("Desktop raw input mismatch: " + rel)
+        found.add(rel)
+    if not all(p in found for p in paths[1:]) or not any(p.startswith(paths[0] + "/") for p in found):
+        raise SystemExit("Missing committed Desktop inputs")
+    # Do not allow local headers or ignored generated files in the producer source tree.
+    source = root / paths[0]
+    for p in source.rglob("*"):
+        if p.is_symlink() or (not p.is_dir() and p.relative_to(root).as_posix() not in found):
+            raise SystemExit("Unexpected Desktop source entry: " + p.relative_to(root).as_posix())
+    if git("diff", "--cached", "--name-only", "-z", source_sha, "--", *paths):
+        raise SystemExit("Staged Desktop input changes")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sdk", required=True, type=pathlib.Path)
@@ -34,13 +69,14 @@ def main():
             raise SystemExit("HOLD: missing Foundry intake file " + p)
     if build.exists():
         raise SystemExit("Use a new build directory")
+    source_sha = run("git", "-C", ROOT, "rev-parse", "HEAD", capture=True)
+    verify_desktop_inputs(ROOT, source_sha)
     pin(sdk, CAT["sdk"]["root"])
     for name, sha in CAT["sdk"]["gitlinks"].items():
         pin(sdk / name, sha)
     submodules = run("git", "-C", sdk, "submodule", "status", "--recursive", capture=True)
     if any(line.startswith(("-", "+", "U")) for line in submodules.splitlines()):
         raise SystemExit("Recursive SDK mismatch")
-    source_sha = run("git", "-C", ROOT, "rev-parse", "HEAD", capture=True)
     print("Desktop checkout:", source_sha)
     win = sys.platform == "win32"
     generator = ["-G", "Visual Studio 17 2022", "-A", "x64"] if win else ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"]
@@ -74,6 +110,7 @@ def main():
     for p in sorted(bundles[0].rglob("*")):
         if p.is_file():
             print("bundle sha256", hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(bundles[0]))
+    verify_desktop_inputs(ROOT, source_sha)
     if a.handoff is not None:
         isolated = stage(bundles[0], a.handoff.resolve(), source_sha, module_sha,
                          (source / "SDK-LOCK.txt").read_bytes(), (sdk / "LICENSE.txt").read_bytes(),
