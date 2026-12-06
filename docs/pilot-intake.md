@@ -61,4 +61,10 @@ Stop after any nonzero exit or identity mismatch. The first rev-parse must equal
 
 Expected outputs on success: sibling `formant-qa/Formant-Insert-QA-HOLD.zip`, `formant-qa/qa-receipt.json`, and `formant-qa/scan/MHACFormantInsert.vst3`. The archive remains QA HOLD; the receipt supplies source, platform, module and file hashes plus omitted optional Windows decorations. Keep these outputs local; do not upload them to this public repository. Preserve the build and validator logs. [Same-job QA custody](qa-custody.md) describes the additional independent host checks. Owner-local builds produce their own module identities; historical binary hashes cannot authenticate a newly compiled module.
 
+### Windows runtime prerequisite — pending final module inspection
+
+The [historical selected producer inspection](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7452007622) found AMD64 imports of MSVCP140.dll, VCRUNTIME140.dll, VCRUNTIME140_1.dll and UCRT API sets. That is not an import receipt for the new Desktop binary. The Windows build driver now runs the Visual Studio developer-terminal `dumpbin.exe /DEPENDENTS` tool on the exact extracted module after SDK validation, checking the module SHA-256 against the built identity first. Preserve that report and its hash; review actual imports from the final accepted build, including any additional runtime dependencies. Static import inspection is not native host or clean-machine execution.
+
+For a Windows x64 candidate with those MSVC v14 dependencies, the owner machine needs a supported x64 Visual C++ v14 runtime at least as recent as the build toolset. Use Microsoft's [official runtime guidance](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/) if necessary after acceptance. Do not copy runtime DLLs into the bundle, vendor an installer, or install anything automatically. Final Desktop dependency evidence is still NOT RUN; the historical import list does not certify the current candidate.
+
 The local command sequence is documented from the committed driver and pinned CI workflow, not a new native Windows/Linux execution or evidence of private package retrieval.

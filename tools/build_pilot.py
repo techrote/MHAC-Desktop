@@ -123,6 +123,13 @@ def main():
                          (source / "SDK-LOCK.txt").read_bytes(), (sdk / "LICENSE.txt").read_bytes(),
                          (source / "RIGHTS-AND-NOTICES.md").read_bytes())
         validate(isolated.parents[2])
+        if win:
+            # Static dependency witness of the actual extracted module, not the historical producer.
+            extracted_sha = hashlib.sha256(isolated.read_bytes()).hexdigest()
+            if extracted_sha != module_sha:
+                raise SystemExit("Extracted module changed before dependency inspection")
+            print("Windows extracted module dependency witness SHA256:", extracted_sha, flush=True)
+            run("dumpbin.exe", "/DEPENDENTS", isolated)
         print("Isolated QA module:", isolated, flush=True)
     print("Built-bundle validation only; extracted package and independent host admission remain HOLD.")
 
