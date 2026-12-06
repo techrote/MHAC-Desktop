@@ -17,20 +17,34 @@ def run(*args, capture=False):
 def pin(path, sha, *, recurse=False):
     if run("git", "-C", path, "rev-parse", "HEAD", capture=True) != sha:
         raise SystemExit("SDK pin mismatch: " + str(path))
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(path), *args])
+    # Lowercase tags mean assume-unchanged; S/s means skip-worktree.
+    for entry in git("ls-files", "-v", "-z").split(b"\0"):
+        if entry and (entry[:1].islower() or entry[:1] == b"S"):
+            raise SystemExit("SDK index flags: " + str(path) + ": " + repr(entry))
     if run("git", "-C", path, "status", "--porcelain", "--untracked-files=no", capture=True):
         raise SystemExit("SDK tracked changes: " + str(path))
-    # No exclusion patterns: ignored files can also change compiler include resolution.
-    if subprocess.check_output(["git", "-C", str(path), "ls-files", "--others", "-z"]):
+    if git("ls-files", "--others", "-z"):
         raise SystemExit("Unexpected SDK source entries: " + str(path))
-    if recurse:
-        entries = subprocess.check_output(["git", "-C", str(path), "ls-tree", "-r", "-z", sha])
-        for entry in entries.split(b"\0"):
-            if not entry:
-                continue
-            meta, name = entry.split(b"\t", 1)
-            mode, kind, expected = meta.decode("ascii").split()
-            if mode == "160000" and kind == "commit":
-                pin(path / name.decode("utf-8"), expected, recurse=True)
+    # The documented LF checkout policy requires exact raw blob bytes.
+    for entry in git("ls-tree", "-r", "-z", sha).split(b"\0"):
+        if not entry:
+            continue
+        meta, name = entry.split(b"\t", 1)
+        mode, kind, expected = meta.decode("ascii").split()
+        p = path / name.decode("utf-8")
+        if mode == "160000" and kind == "commit":
+            if recurse:
+                pin(p, expected, recurse=True)
+            continue
+        if (mode not in ("100644", "100755") or kind != "blob" or not p.is_file()
+                or any(q.is_symlink() for q in (p, *p.parents) if q != path and path in q.parents)):
+            raise SystemExit("Nonordinary SDK input: " + str(p))
+        data = p.read_bytes()
+        actual = hashlib.sha1(("blob %d\0" % len(data)).encode() + data).hexdigest()
+        if actual != expected:
+            raise SystemExit("SDK raw input mismatch: " + str(p))
 
 
 def verify_desktop_inputs(root, source_sha):

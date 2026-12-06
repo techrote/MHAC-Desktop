@@ -189,8 +189,8 @@ class SDKInputTest(unittest.TestCase):
         self.git(repo, 'init', '-q')
         self.git(repo, 'config', 'user.name', 'Fixture')
         self.git(repo, 'config', 'user.email', 'fixture@example.invalid')
-        (repo / '.gitignore').write_text('ignored.hpp\n', encoding='utf-8')
-        (repo / 'tracked.hpp').write_text('original\n', encoding='utf-8')
+        (repo / '.gitignore').write_bytes(b'ignored.hpp\n')
+        (repo / 'tracked.hpp').write_bytes(b'original\n')
         self.git(repo, 'add', '.')
         self.git(repo, 'commit', '-qm', 'fixture')
         return repo
@@ -217,6 +217,33 @@ class SDKInputTest(unittest.TestCase):
     def test_wrong_head(self):
         with self.assertRaisesRegex(SystemExit, 'SDK pin mismatch'):
             pin(self.sdk, '0'*40, recurse=True)
+
+    def test_assume_unchanged_nested(self):
+        self.git(self.nested, 'update-index', '--assume-unchanged', 'tracked.hpp')
+        (self.nested / 'tracked.hpp').write_bytes(b'changed\n')
+        self.assertEqual(self.git(self.nested, 'status', '--porcelain'), b'')
+        with self.assertRaisesRegex(SystemExit, 'SDK index flags'):
+            self.check()
+    def test_skip_worktree_nested(self):
+        self.git(self.nested, 'update-index', '--skip-worktree', 'tracked.hpp')
+        (self.nested / 'tracked.hpp').write_bytes(b'changed\n')
+        self.assertEqual(self.git(self.nested, 'status', '--porcelain'), b'')
+        with self.assertRaisesRegex(SystemExit, 'SDK index flags'):
+            self.check()
+    def test_raw_normalized_nested(self):
+        with patch.dict('os.environ', {'GIT_CONFIG_COUNT':'2',
+                'GIT_CONFIG_KEY_0':'core.autocrlf', 'GIT_CONFIG_VALUE_0':'true',
+                'GIT_CONFIG_KEY_1':'core.eol', 'GIT_CONFIG_VALUE_1':'crlf'}):
+            (self.nested / 'tracked.hpp').unlink()
+            self.git(self.nested, 'checkout-index', '-f', '-u', 'tracked.hpp')
+            self.assertEqual((self.nested / 'tracked.hpp').read_bytes(), b'original\r\n')
+            self.assertEqual(self.git(self.nested, 'status', '--porcelain'), b'')
+            with self.assertRaisesRegex(SystemExit, 'SDK raw input mismatch'):
+                self.check()
+    def test_clean_flag_root(self):
+        self.git(self.sdk, 'update-index', '--assume-unchanged', 'tracked.hpp')
+        with self.assertRaisesRegex(SystemExit, 'SDK index flags'):
+            self.check()
 
 
 class ValidatorSummaryTest(unittest.TestCase):
