@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 from stage_pilot import BUNDLE, MODULES, digest, stage
-from build_pilot import verify_desktop_inputs, load_stage
+from build_pilot import verify_desktop_inputs, load_stage, validator_summary
 
 
 class StageTest(unittest.TestCase):
@@ -166,6 +166,26 @@ class DesktopInputTest(unittest.TestCase):
     def test_unrelated_output(self):
         (self.root/'research-intake').mkdir(); (self.root/'research-intake'/'output').write_bytes(b'output')
         self.check()
+
+
+class ValidatorSummaryTest(unittest.TestCase):
+    def test_exact_suite_and_adverse_receipts(self):
+        cases = [
+            (0, 'Result: 47 tests passed, 0 tests failed\n', True),
+            (0, 'header\r\nResult: 47 tests passed, 0 tests failed\r\n', True),
+            (0, 'Result: 1 tests passed, 0 tests failed\n', False),
+            (0, 'Result: 46 tests passed, 0 tests failed\n', False),
+            (0, 'Result: 48 tests passed, 0 tests failed\n', False),
+            (0, 'Result: 47 tests passed, 0 tests failed\nResult: 2 tests passed, 1 tests failed\n', False),
+            (0, 'Result: 47 tests passed, 0 tests failed\nResult: 47 tests passed, 0 tests failed\n', False),
+            (0, 'prefix Result: 47 tests passed, 0 tests failed\n', False),
+            (0, 'Result: 47 tests passed, 0 tests failed\nERROR: diagnostic\n', False),
+            (1, 'Result: 47 tests passed, 0 tests failed\n', False),
+            (0, 'no result\n', False),
+        ]
+        for rc, output, expected in cases:
+            with self.subTest(rc=rc, output=output):
+                self.assertEqual(validator_summary(rc, output), expected)
 
 
 if __name__ == '__main__':
