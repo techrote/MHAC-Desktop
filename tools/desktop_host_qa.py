@@ -234,7 +234,7 @@ def failed_instance_identity(raw, checked, case):
         inventory = actual["parameters"]
         require(isinstance(inventory, list) and [{k: p[k] for k in ("id", "name")} for p in inventory]
                 == expected["parameters"], "failed-phase parameter inventory mismatch")
-        require(all(type(p["value"]) in (int, float) and math.isfinite(p["value"]) and 0 <= p["value"] <= 1
+        require(all(type(p["value"]) in (int, float) and 0 <= p["value"] <= 1 and math.isfinite(p["value"])
                     for p in inventory), "failed-phase invalid normalized parameter")
         evidence.update(loaded_module_path=str(path), loaded_path_kind=kind,
                         plugin={k: actual[k] for k in keys}, parameters=inventory)
@@ -511,9 +511,16 @@ def self_test():
             bad = copy.deepcopy(report)
             bad["plugin"][key] = value
             assert failed_instance_identity(bad, checked, case)["status"] == "INCONCLUSIVE"
-        bad = copy.deepcopy(report)
-        bad["plugin"]["parameters"][0]["value"] = float("nan")
-        assert failed_instance_identity(bad, checked, case)["status"] == "INCONCLUSIVE"
+        # Bounds must precede float coercion: JSON can carry oversized integers.
+        for value in (float("nan"), float("inf"), -float("inf"), 10**400, -(10**400),
+                      -1, 2, True, False, "0", None):
+            bad = copy.deepcopy(report)
+            bad["plugin"]["parameters"][0]["value"] = value
+            assert failed_instance_identity(json.loads(json.dumps(bad)), checked, case)["status"] == "INCONCLUSIVE"
+        for value in (0, 1, 0.35):
+            good = copy.deepcopy(report)
+            good["plugin"]["parameters"][0]["value"] = value
+            assert failed_instance_identity(good, checked, case)["status"] == "PASS"
         assert failed_instance_identity({}, {"checks": {"identity": "NOT RUN"}}, case)["status"] == "NOT RUN"
         require_zero_observation({"desktop_pre_observation_callbacks": 0})
         for observation in ({}, *({"desktop_pre_observation_callbacks": v} for v in (None, False, 0.0, 1, -1, "0"))):
