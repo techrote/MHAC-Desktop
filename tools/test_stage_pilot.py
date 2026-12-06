@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 from stage_pilot import BUNDLE, MODULES, digest, stage
-from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin
+from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin, native_test_receipt
 
 
 class StageTest(unittest.TestCase):
@@ -244,6 +244,49 @@ class SDKInputTest(unittest.TestCase):
         self.git(self.sdk, 'update-index', '--assume-unchanged', 'tracked.hpp')
         with self.assertRaisesRegex(SystemExit, 'SDK index flags'):
             self.check()
+
+
+class NativeCTestReceiptTest(unittest.TestCase):
+    def test_complete_and_adverse_receipts(self):
+        import xml.etree.ElementTree as ET
+        required = {"formant_automation", "formant_curve", "formant_rate_ingress", "formant_sdk_ingress"}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "receipt.xml"
+            with self.assertRaisesRegex(SystemExit, "Missing or malformed"):
+                native_test_receipt(path, required)
+            path.write_bytes(b"<broken")
+            with self.assertRaisesRegex(SystemExit, "Missing or malformed"):
+                native_test_receipt(path, required)
+            for kind in ("complete", "disabled", "skipped", "failure", "missing", "duplicate", "extra", "child_failure"):
+                with self.subTest(kind=kind):
+                    suite = ET.Element("testsuite", tests="4", failures="0", disabled="0", skipped="0")
+                    for name in sorted(required):
+                        ET.SubElement(suite, "testcase", name=name, status="run")
+                    case = suite[-1]
+                    if kind == "disabled":
+                        suite.set("disabled", "1")
+                        case.set("status", "disabled")
+                    elif kind == "skipped":
+                        suite.set("skipped", "1")
+                        case.set("status", "notrun")
+                        ET.SubElement(case, "skipped")
+                    elif kind == "failure":
+                        suite.set("failures", "1")
+                        ET.SubElement(case, "failure")
+                    elif kind == "missing":
+                        suite.remove(case)
+                    elif kind == "duplicate":
+                        case.set("name", suite[0].get("name"))
+                    elif kind == "extra":
+                        ET.SubElement(suite, "testcase", name="extra", status="run")
+                    elif kind == "child_failure":
+                        ET.SubElement(case, "failure")
+                    ET.ElementTree(suite).write(path, encoding="utf-8", xml_declaration=True)
+                    if kind == "complete":
+                        native_test_receipt(path, required)
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "Incomplete or unsuccessful"):
+                            native_test_receipt(path, required)
 
 
 class ValidatorSummaryTest(unittest.TestCase):

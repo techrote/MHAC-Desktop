@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CAT = json.loads((ROOT / "catalogue.json").read_text(encoding="utf-8"))
@@ -96,6 +97,21 @@ def validator_summary(returncode, stdout):
     return returncode == 0 and summaries == [('47', '0')] and 'ERROR:' not in stdout
 
 
+def native_test_receipt(path, required):
+    """Require every named CTest to have actually executed and passed."""
+    try:
+        suite = ET.parse(path).getroot()
+    except (OSError, ET.ParseError) as exc:
+        raise SystemExit("Missing or malformed native CTest receipt") from exc
+    cases = suite.findall("testcase")
+    if (suite.tag != "testsuite" or suite.get("tests") != str(len(required))
+            or any(suite.get(k) != "0" for k in ("failures", "disabled", "skipped"))
+            or len(cases) != len(required) or {c.get("name") for c in cases} != required
+            or any(c.get("status") != "run" or any(c.find(k) is not None
+                   for k in ("failure", "error", "skipped")) for c in cases)):
+        raise SystemExit("Incomplete or unsuccessful native CTest receipt")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sdk", required=True, type=pathlib.Path)
@@ -133,7 +149,13 @@ def main():
     required = {"formant_automation", "formant_curve", "formant_rate_ingress", "formant_sdk_ingress"}
     if not required <= {t["name"] for t in tests["tests"]}:
         raise SystemExit("Missing native test targets")
-    run("ctest", "--test-dir", build, "-C", "Release", "--output-on-failure", "--no-tests=error")
+    receipt = build / "formant-native-ctest.xml"
+    if receipt.exists():
+        raise SystemExit("Unexpected existing native CTest receipt")
+    run("ctest", "--test-dir", build, "-C", "Release", "--output-on-failure", "--no-tests=error",
+        "--output-junit", receipt)
+    native_test_receipt(receipt, required)
+    print("Native CTest receipt: 4/4 executed and passed", flush=True)
     arch = "x86_64-win" if win else "x86_64-linux"
     module = "MHACFormantInsert.vst3" if win else "MHACFormantInsert.so"
     bundles = [p for p in build.rglob("MHACFormantInsert.vst3") if p.is_dir() and (p/"Contents"/arch/module).is_file()]
