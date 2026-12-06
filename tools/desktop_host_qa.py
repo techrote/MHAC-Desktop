@@ -212,6 +212,42 @@ def verify_research(root, prepare=False):
     return digest(expected)
 
 
+def failed_instance_identity(raw, checked, case):
+    """Retain scoped identity even if a later native check failed."""
+    reported = checked["checks"]["identity"]
+    evidence = {"reported_identity_check": reported, "status": reported,
+                "runtime_libraries_verified": False}
+    if reported != "PASS":
+        return evidence
+    try:
+        path = pathlib.Path(raw["loaded_module_path"])
+        bundle = pathlib.Path(case["module_path"]).resolve()
+        binary = (bundle / case["module_binary"]).resolve()
+        require(binary.is_relative_to(bundle) and binary.is_file(), "declared binary missing or unconfined")
+        require(path.is_absolute() and not path.is_symlink() and path.resolve() in (bundle, binary),
+                "failed-phase runtime path differs from exact bundle/binary")
+        kind = "bundle" if path.resolve() == bundle else "declared_binary"
+        require(raw.get("loaded_path_kind", kind) == kind, "failed-phase runtime path kind mismatch")
+        actual, expected = raw["plugin"], case["plugin"]
+        keys = ("class_id", "controller_id", "name", "type")
+        require(all(actual[k] == expected[k] for k in keys), "failed-phase runtime identity mismatch")
+        inventory = actual["parameters"]
+        require(isinstance(inventory, list) and [{k: p[k] for k in ("id", "name")} for p in inventory]
+                == expected["parameters"], "failed-phase parameter inventory mismatch")
+        require(all(type(p["value"]) in (int, float) and math.isfinite(p["value"]) and 0 <= p["value"] <= 1
+                    for p in inventory), "failed-phase invalid normalized parameter")
+        evidence.update(loaded_module_path=str(path), loaded_path_kind=kind,
+                        plugin={k: actual[k] for k in keys}, parameters=inventory)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        evidence.update(status="INCONCLUSIVE", reason=str(exc))
+    return evidence
+
+
+def require_zero_observation(raw):
+    count = raw.get("desktop_pre_observation_callbacks")
+    require(type(count) is int and count == 0, "explicit zero-callback observation witness missing")
+
+
 def qa(args):
     import os
     import platform
@@ -292,6 +328,8 @@ def qa(args):
             hostrun.require_adapter_exit("element", checked["status"], process["returncode"], name)
             if checked["status"] == "PASS":
                 verify_loaded_runtime_libraries(raw, host_receipt)
+            else:
+                checked["failed_phase_identity"] = failed_instance_identity(raw, checked, case)
             checked["process"] = process
             # retain component bytes even when native parameter comparison fails
             if name == "save":
@@ -302,9 +340,9 @@ def qa(args):
                 except (OSError, ValueError, ET.ParseError) as exc:
                     checked["component_error"] = str(exc)
             else:
+                checked["pre_observation_callbacks"] = raw.get("desktop_pre_observation_callbacks")
                 try:
-                    require(raw.get("desktop_pre_observation_callbacks") == 0 or checked["status"] == "FAIL",
-                            "pre-replay callback witness missing")
+                    require_zero_observation(raw)
                     checked["restored_component"] = preset_component(directory/"desktop-before-replay.vstpreset")
                 except (OSError, ValueError) as exc:
                     checked["component_error"] = str(exc)
@@ -316,7 +354,7 @@ def qa(args):
                 checked["preset_host_after"] = raw.get("desktop_preset_host_after")
                 checked["preset_pre_observation_callbacks"] = raw.get("desktop_pre_observation_callbacks")
                 try:
-                    require(raw.get("desktop_pre_observation_callbacks") == 0, "preset replay callback witness missing")
+                    require_zero_observation(raw)
                     checked["imported_component"] = preset_component(directory/"desktop-before-replay.vstpreset")
                 except (OSError, ValueError) as exc:
                     checked["component_error"] = str(exc)
@@ -454,6 +492,36 @@ def self_test():
     outer = encode(b"VC2!"+struct.pack("<I",len(inner))+inner+b"\0")
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp)
+        bundle = d/"Formant.vst3"
+        bundle.mkdir()
+        (bundle/"module").touch()
+        plugin = {"class_id": "CID", "controller_id": "CTL", "name": "Formant", "type": "effect",
+                  "parameters": [{"id": "3100", "name": "Bypass"}]}
+        case = {"module_path": str(bundle), "module_binary": "module", "plugin": plugin}
+        report = {"loaded_module_path": str(bundle/"module"), "loaded_path_kind": "declared_binary",
+                  "plugin": copy.deepcopy(plugin)}
+        report["plugin"]["parameters"][0]["value"] = 0.0
+        checked = {"checks": {"identity": "PASS"}}
+        assert failed_instance_identity(report, checked, case)["status"] == "PASS"
+        for key, value in (("loaded_module_path", str(d/"other")), ("loaded_path_kind", "bundle"), ("plugin", {})):
+            bad = copy.deepcopy(report)
+            bad[key] = value
+            assert failed_instance_identity(bad, checked, case)["status"] == "INCONCLUSIVE"
+        for key, value in (("class_id", "other"), ("controller_id", "other"), ("parameters", [])):
+            bad = copy.deepcopy(report)
+            bad["plugin"][key] = value
+            assert failed_instance_identity(bad, checked, case)["status"] == "INCONCLUSIVE"
+        bad = copy.deepcopy(report)
+        bad["plugin"]["parameters"][0]["value"] = float("nan")
+        assert failed_instance_identity(bad, checked, case)["status"] == "INCONCLUSIVE"
+        assert failed_instance_identity({}, {"checks": {"identity": "NOT RUN"}}, case)["status"] == "NOT RUN"
+        require_zero_observation({"desktop_pre_observation_callbacks": 0})
+        for observation in ({}, *({"desktop_pre_observation_callbacks": v} for v in (None, False, 0.0, 1, -1, "0"))):
+            try:
+                require_zero_observation(observation)
+            except ValueError:
+                continue
+            raise AssertionError("invalid callback witness accepted")
         project, xml, preset = d/"native.els", d/"session.xml", d/"native.vstpreset"
         xml.write_text('<root><node state="'+outer+'"/></root>', encoding="utf-8")
         for window in (15, 31):
