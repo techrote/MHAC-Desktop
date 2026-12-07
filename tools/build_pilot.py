@@ -48,6 +48,27 @@ def pin(path, sha, *, recurse=False):
             raise SystemExit("SDK raw input mismatch: " + str(p))
 
 
+def verify_sdk_metadata(metadata, lock, tree_entries):
+    """Bind the packaged lock and catalogue to the selected SDK root tree."""
+    if (metadata.get("version") != "3.8.0 build 66"
+            or metadata.get("root") != "9fad9770f2ae8542ab1a548a68c1ad1ac690abe0"):
+        raise SystemExit("SDK catalogue version/root mismatch")
+    gitlinks = {}
+    for entry in tree_entries.split(b"\0"):
+        if not entry:
+            continue
+        meta, name = entry.split(b"\t", 1)
+        mode, kind, sha = meta.decode("ascii").split()
+        if mode == "160000" and kind == "commit":
+            gitlinks[name.decode("utf-8")] = sha
+    if not gitlinks or metadata.get("gitlinks") != gitlinks:
+        raise SystemExit("SDK catalogue gitlink inventory mismatch")
+    expected = ("VST3 SDK: " + metadata["version"] + "\nroot=" + metadata["root"] + "\n"
+                + "".join(name + "=" + sha + "\n" for name, sha in sorted(gitlinks.items()))).encode("utf-8")
+    if lock != expected:
+        raise SystemExit("SDK packaged lock mismatch")
+
+
 def verify_desktop_inputs(root, source_sha):
     """Bind raw producer inputs to the named commit, not just Git's normalized status."""
     paths = ("plugins/formant-insert", "catalogue.json", "tools/build_pilot.py", "tools/stage_pilot.py")
@@ -128,6 +149,8 @@ def main():
     source_sha = run("git", "-C", ROOT, "rev-parse", "HEAD", capture=True)
     verify_desktop_inputs(ROOT, source_sha)
     pin(sdk, CAT["sdk"]["root"], recurse=True)
+    verify_sdk_metadata(CAT["sdk"], (source / "SDK-LOCK.txt").read_bytes(),
+                        subprocess.check_output(["git", "-C", str(sdk), "ls-tree", "-z", CAT["sdk"]["root"]]))
     for name, sha in CAT["sdk"]["gitlinks"].items():
         pin(sdk / name, sha)
     submodules = run("git", "-C", sdk, "submodule", "status", "--recursive", capture=True)

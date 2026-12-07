@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 from stage_pilot import BUNDLE, MODULES, digest, stage
-from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin, native_test_receipt
+from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin, native_test_receipt, verify_sdk_metadata
 
 
 class StageTest(unittest.TestCase):
@@ -182,6 +182,44 @@ class DesktopInputTest(unittest.TestCase):
     def test_unrelated_output(self):
         (self.root/'research-intake').mkdir(); (self.root/'research-intake'/'output').write_bytes(b'output')
         self.check()
+
+
+class SDKMetadataTest(unittest.TestCase):
+    def test_exact_lock_and_catalogue_binding(self):
+        from copy import deepcopy
+        root = '9fad9770f2ae8542ab1a548a68c1ad1ac690abe0'
+        links = {'base': '3d2e82f8e6bff59c1d8b7a27491a29c2286b5206',
+                 'cmake': 'de6e54eeaaab35b7145f5c32c279b5e892146e04',
+                 'doc': '6d4737c9e70750056e731d88d49aa06eefc8a1a4',
+                 'pluginterfaces': '31d6eeba6daaa3e2a8bfbe3e7a90ca0b7fbfbc1c',
+                 'public.sdk': 'a3911a4615dabbfdfd9d181ee26b05c70c289a95',
+                 'tutorials': '33b73dfbb87f3fde3bce8c0a10cae934dc66ad34',
+                 'vstgui4': '76823bdbe286e4bdb9f79ab8986af5ce7202336c'}
+        meta = {'version': '3.8.0 build 66', 'root': root, 'gitlinks': links}
+        lock = ('VST3 SDK: 3.8.0 build 66\nroot=' + root + '\n'
+                + ''.join(k + '=' + v + '\n' for k, v in sorted(links.items()))).encode()
+        tree = (b'100644 blob ' + b'a'*40 + b'\tLICENSE.txt\0'
+                + b''.join(('160000 commit ' + v + '\t' + k + '\0').encode() for k, v in links.items()))
+        verify_sdk_metadata(meta, lock, tree)
+        cases = []
+        for field, value in [('version', '3.8.1'), ('root', '0'*40)]:
+            bad = deepcopy(meta); bad[field] = value
+            cases.append((field, bad, lock, tree, 'version/root'))
+        for kind in ('missing', 'extra', 'wrong'):
+            bad = deepcopy(meta)
+            if kind == 'missing': del bad['gitlinks']['doc']
+            elif kind == 'extra': bad['gitlinks']['extra'] = '0'*40
+            else: bad['gitlinks']['base'] = '0'*40
+            cases.append((kind, bad, lock, tree, 'gitlink inventory'))
+        cases += [('empty tree', meta, lock, b'', 'gitlink inventory'),
+                  ('wrong tree', meta, lock, tree.replace(links['base'].encode(), b'0'*40), 'gitlink inventory'),
+                  ('wrong lock', meta, lock.replace(root.encode(), b'0'*40), tree, 'packaged lock'),
+                  ('missing lock line', meta, lock.split(b'doc=')[0], tree, 'packaged lock'),
+                  ('duplicate lock line', meta, lock + lock.splitlines()[-1] + b'\n', tree, 'packaged lock'),
+                  ('CRLF lock', meta, lock.replace(b'\n', b'\r\n'), tree, 'packaged lock')]
+        for name, m, l, t, error in cases:
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, error):
+                verify_sdk_metadata(m, l, t)
 
 
 class SDKInputTest(unittest.TestCase):
