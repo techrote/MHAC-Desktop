@@ -7,3 +7,7 @@ Reconstructed the pinned six-input live/curve transformations, rate correction, 
 SDK root 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 and seven direct gitlinks are retained in SDK-LOCK.txt; CMake also checks recursive status. No SDK source vendored. Fresh Desktop Windows/Linux CI and independent host qualification outstanding. Isolate from #880/#881 bundles with identical class IDs. Stereo float32, default bypass on, params 3100–3105; FM01 36-byte parameter state, not DSP history. Extreme rates are numerical tests, not real-time guarantees. Historical stopped-save failures remain open; do not infer acceptance from active save.
 
 AI-assisted engineering; original research refs remain immutable.
+
+## Prospective Desktop derivative — rejected setup recovery (Refs #1)
+
+Base `92ecd4cebb96c5198afc6896a2a5b3c0267beb54`. The historical intake above remains frozen. This donor changes only `Processor::prepare` to preserve the previous valid core preparation flag on refusal, and adds core and direct SDK lifecycle regressions to the existing CTest targets. See the manifest's `desktop_derivative.previous_file_blobs` for exact lineage. Wrapper, generated core, FM01, class/parameter IDs and SDK lock unchanged. Prior-config continuation is an adverse diagnostic; ordinary retry requires successful setup while disabled. Prior local core witness: 70/70 corrected, 0/70 original recovery across two compilers; the new committed regression and SDK lifecycle test require fresh execution. No stopped-save correction, native candidate PASS or distribution authorization inferred.

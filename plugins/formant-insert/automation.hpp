@@ -72,7 +72,8 @@ class Processor {
     bool prepared_=false;
 public:
     bool prepare(double rate) noexcept {
-        prepared_=insert_.prepare(rate); return prepared_;
+        if(!insert_.prepare(rate)) return false;
+        prepared_=true; return true;
     }
     void reset() noexcept {insert_.reset();}
     Values values() const noexcept {return values_;}
