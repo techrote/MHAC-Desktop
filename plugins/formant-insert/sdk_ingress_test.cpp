@@ -118,6 +118,7 @@ public:
 #include <iostream>
 #include <memory>
 #include <cstdlib>
+#include <cmath>
 #define REQUIRE(b) do{if(!(b)){std::cerr<<"FAIL SDK adapter line "<<__LINE__<<" "<<#b<<"\n";std::exit(2);}}while(0)
 constexpr int N=4096;
 using Stereo=std::array<std::array<float,N>,2>;
@@ -234,8 +235,112 @@ void lifecycleRecovery(){
     }
 }
 
+
+bool finiteNonzero(const Stereo& audio){
+    for(const auto& channel:audio){
+        bool nonzero=false;
+        for(float sample:channel){
+            if(!std::isfinite(sample))return false;
+            nonzero=nonzero||sample!=0.f;
+        }
+        if(!nonzero)return false;
+    }
+    return true;
+}
+Wire stoppedWire(Effect& e){
+    MemoryStream s; REQUIRE(e.getState(&s)==kResultOk);
+    REQUIRE(s.getSize()==36 && s.getData());
+    Wire w{}; std::memcpy(w.data(),s.getData(),w.size()); return w;
+}
+void stoppedAllParameterFlush(){
+    // Reproduce the producer-side boundary of the actual 48 kHz host failure.
+    // Direct SDK instances only: no claim about an ordinary host delivering
+    // these queues or calling process while stopped. No host patch here.
+    constexpr Wire stale{0x46,0x4d,0x30,0x31,0x00,0x00,0x00,0x00,0x00,0x00,0xf0,0x3f,0x00,0x00,0x00,0x00,0x00,0x00,0xe0,0x3f,0x33,0x33,0x33,0x33,0x33,0x33,0xeb,0x3f,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+    constexpr Wire target{0x46,0x4d,0x30,0x31,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x60,0x66,0x66,0xd6,0x3f,0x00,0x00,0x00,0x00,0x00,0x00,0xe8,0x3f,0x00,0x00,0x00,0x40,0x33,0x33,0xc3,0x3f};
+    const Values requested{0.,double(.35f),.75,double(.15f)};
+    REQUIRE(encode(defaults)==stale&&encode(requested)==target);
+    HostApplication host;
+    auto a=std::make_unique<Effect>(),control=std::make_unique<Effect>(),fresh=std::make_unique<Effect>();
+    Controller controller;
+    REQUIRE(controller.initialize(&host)==kResultOk);
+    ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample32;
+    setup.maxSamplesPerBlock=N;setup.sampleRate=48000.;
+    for(auto* e:{a.get(),control.get(),fresh.get()}){
+        REQUIRE(e->initialize(&host)==kResultOk);
+        SpeakerArrangement in=SpeakerArr::kStereo,out=SpeakerArr::kStereo;
+        REQUIRE(e->setBusArrangements(&in,1,&out,1)==kResultOk);
+        REQUIRE(e->activateBus(kAudio,kInput,0,true)==kResultOk);
+        REQUIRE(e->activateBus(kAudio,kOutput,0,true)==kResultOk);
+        REQUIRE(e->setupProcessing(setup)==kResultOk);
+    }
+    Stereo in{},x{},y{},z{};
+    for(int i=0;i<N;++i){in[0][i]=float(.4*std::sin(.13*i));in[1][i]=float(.3*std::cos(.03*i));}
+    ParameterChanges empty(4);
+    for(auto* e:{a.get(),control.get()}){
+        REQUIRE(e->setActive(true)==kResultOk);
+        REQUIRE(e->setProcessing(true)==kResultOk);
+        REQUIRE(block(*e,in,x,empty,N)==kResultOk);
+        REQUIRE(e->setProcessing(false)==kResultOk);
+        REQUIRE(e->setActive(false)==kResultOk);
+        REQUIRE(stoppedWire(*e)==stale);
+    }
+    for(unsigned i=0;i<count;++i){
+        REQUIRE(controller.setParamNormalized(first+i,requested[i])==kResultOk);
+        REQUIRE(controller.getParamNormalized(first+i)==requested[i]);
+    }
+    // Controller-only updates are not a component automation transaction.
+    REQUIRE(stoppedWire(*a)==stale&&stoppedWire(*control)==stale);
+    auto makeQueues=[&](ParameterChanges& changes,bool malformed){
+        for(unsigned i:{3u,1u,0u,2u}){
+            int32 index=0;
+            auto* q=changes.addParameterData(first+i,index); REQUIRE(q);
+            const int32 offset=(malformed&&i==2)?1:0;
+            REQUIRE(q->addPoint(offset,requested[i],index)==kResultTrue);
+            int32 actualOffset=-1; double actualValue=-1.;
+            REQUIRE(q->getPoint(index,actualOffset,actualValue)==kResultTrue);
+            REQUIRE(actualOffset==offset&&actualValue==requested[i]);
+        }
+        REQUIRE(changes.getParameterCount()==int32(count));
+    };
+    ParameterChanges invalid(4),flush(4);
+    makeQueues(invalid,true);
+    REQUIRE(block(*a,in,x,invalid,0)==kResultFalse);
+    REQUIRE(stoppedWire(*a)==stale);
+    makeQueues(flush,false);
+    REQUIRE(block(*a,in,x,flush,0)==kResultOk);
+    REQUIRE(stoppedWire(*a)==target&&stoppedWire(*control)==stale);
+    // Save actual component bytes before any resumed audio, then restore a
+    // separately initialized component from that exact returned stream.
+    MemoryStream saved;
+    REQUIRE(a->getState(&saved)==kResultOk&&saved.getSize()==36);
+    REQUIRE(std::memcmp(saved.getData(),target.data(),target.size())==0);
+    REQUIRE(saved.seek(0,IBStream::kIBSeekSet,nullptr)==kResultOk);
+    REQUIRE(fresh->setState(&saved)==kResultOk&&stoppedWire(*fresh)==target);
+    x={};y={};z={};
+    for(auto* e:{a.get(),control.get(),fresh.get()}){
+        REQUIRE(e->setActive(true)==kResultOk);
+        REQUIRE(e->setProcessing(true)==kResultOk);
+    }
+    REQUIRE(block(*a,in,x,empty,N)==kResultOk);
+    REQUIRE(block(*fresh,in,y,empty,N)==kResultOk);
+    REQUIRE(block(*control,in,z,empty,N)==kResultOk);
+    REQUIRE(finiteNonzero(x)&&finiteNonzero(y));
+    REQUIRE(std::memcmp(x.data(),y.data(),sizeof(x))==0);
+    REQUIRE(std::memcmp(z.data(),in.data(),sizeof(z))==0);
+    REQUIRE(std::memcmp(x.data(),z.data(),sizeof(x))!=0);
+    for(auto* e:{a.get(),control.get(),fresh.get()}){
+        REQUIRE(e->setProcessing(false)==kResultOk);
+        REQUIRE(e->setActive(false)==kResultOk);
+        REQUIRE(e->terminate()==kResultOk);
+    }
+    REQUIRE(controller.terminate()==kResultOk);
+    std::cout<<"PASS SDK direct stopped all-four flush / exact FM01 / fresh restore / negative control (adverse diagnostic)\n";
+}
+
 int main(){
     lifecycleRecovery();
+    stoppedAllParameterFlush();
     for(double rate:{1234.568,12345.678,48000.,384000.,1234567.8}){
         auto a=std::make_unique<Effect>(),b=std::make_unique<Effect>();
         ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample32;setup.maxSamplesPerBlock=N;setup.sampleRate=rate;
