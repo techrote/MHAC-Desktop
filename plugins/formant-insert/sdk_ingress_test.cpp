@@ -118,6 +118,7 @@ public:
 #include <iostream>
 #include <memory>
 #include <cstdlib>
+#include <cmath>
 #define REQUIRE(b) do{if(!(b)){std::cerr<<"FAIL SDK adapter line "<<__LINE__<<" "<<#b<<"\n";std::exit(2);}}while(0)
 constexpr int N=4096;
 using Stereo=std::array<std::array<float,N>,2>;
@@ -235,6 +236,17 @@ void lifecycleRecovery(){
 }
 
 
+bool finiteNonzero(const Stereo& audio){
+    for(const auto& channel:audio){
+        bool nonzero=false;
+        for(float sample:channel){
+            if(!std::isfinite(sample))return false;
+            nonzero=nonzero||sample!=0.f;
+        }
+        if(!nonzero)return false;
+    }
+    return true;
+}
 Wire stoppedWire(Effect& e){
     MemoryStream s; REQUIRE(e.getState(&s)==kResultOk);
     REQUIRE(s.getSize()==36 && s.getData());
@@ -313,6 +325,7 @@ void stoppedAllParameterFlush(){
     REQUIRE(block(*a,in,x,empty,N)==kResultOk);
     REQUIRE(block(*fresh,in,y,empty,N)==kResultOk);
     REQUIRE(block(*control,in,z,empty,N)==kResultOk);
+    REQUIRE(finiteNonzero(x)&&finiteNonzero(y));
     REQUIRE(std::memcmp(x.data(),y.data(),sizeof(x))==0);
     REQUIRE(std::memcmp(z.data(),in.data(),sizeof(z))==0);
     REQUIRE(std::memcmp(x.data(),z.data(),sizeof(x))!=0);
