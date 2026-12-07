@@ -1,0 +1,213 @@
+"""Desktop-only host preset cache correction experiment and live observations.
+
+Extend the pinned trace specification only in the local research checkout.
+Refresh the host cache after successful preset load, never the processor.
+A malformed native load must be refused without state or cache changes.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+
+SPEC = "tools/experimental/vst-host-qualification/adapters/element/editor_trace_spec.json"
+SPEC_BLOB = "98b1838c7f80271fc252c4a2c0d73ad3dc8e6f29"
+JUCE = "7c9d3783b127263d72bb65fe0a7e2dc8a02a7ac2"
+HEADER = "modules/juce_audio_processors_headless/format_types/juce_VST3PluginFormatImpl.h"
+HEADER_BLOB = "feeb930012d3b3eb116712567e3f5c909629b143"
+IDS = {3100, 3101, 3102, 3103}
+OLD = """        return Vst::PresetFile::loadPreset (memoryStream.get(), holder->cidOfComponent,
+                                            holder->component.get(), editController.get(), nullptr);"""
+NEW = r'''        const auto desktopObserve = [this] (const char* stage)
+        {
+            std::fprintf (stderr, "DESKTOP_PRESET_SYNC stage=%s controller=%d\n",
+                          stage, static_cast<int> (editController != nullptr));
+            if (editController != nullptr)
+                for (auto* parameter : getParameters())
+                {
+                    auto* vst3Param = static_cast<VST3Parameter*> (parameter);
+                    const auto id = vst3Param->getParamID();
+                    if (id >= 3100 && id <= 3103)
+                        std::fprintf (stderr, "DESKTOP_PRESET_PARAM stage=%s id=%u controller=%.17g cache=%.17g\n",
+                                      stage, static_cast<unsigned> (id),
+                                      static_cast<double> (editController->getParamNormalized (id)),
+                                      static_cast<double> (vst3Param->getValue()));
+                }
+            std::fflush (stderr);
+        };
+        const auto desktopLoad = [this] (auto* stream, const char* kind)
+        {
+            const auto loaded = Vst::PresetFile::loadPreset (stream, holder->cidOfComponent,
+                                                             holder->component.get(), editController.get(), nullptr);
+            const bool refreshed = loaded && editController != nullptr;
+            if (refreshed)
+                resetParameters();
+            std::fprintf (stderr, "DESKTOP_PRESET_LOAD kind=%s result=%d refreshed=%d\n",
+                          kind, static_cast<int> (loaded), static_cast<int> (refreshed));
+            return loaded;
+        };
+        desktopObserve ("before");
+        const auto beforeMalformed = getPreset();
+        MemoryBlock malformed (64, true);
+        VSTComSmartPtr malformedStream { new MemoryStream (malformed.getData(), (int) malformed.getSize()),
+                                        IncrementRef::no };
+        if (malformedStream != nullptr)
+            desktopLoad (malformedStream.get(), "malformed");
+        const auto afterMalformed = getPreset();
+        std::fprintf (stderr, "DESKTOP_PRESET_REFUSAL unchanged=%d\n",
+                      static_cast<int> (beforeMalformed.getSize() != 0 && beforeMalformed == afterMalformed));
+        desktopObserve ("after-refusal");
+        const auto loaded = desktopLoad (memoryStream.get(), "valid");
+        desktopObserve ("after-load");
+        return loaded;'''
+
+
+def need(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def blob(data):
+    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+
+
+def prepare(root):
+    path = root / SPEC
+    raw = path.read_bytes()
+    need(blob(raw) == SPEC_BLOB, "original editor trace spec blob mismatch")
+    spec = json.loads(raw)
+    need(spec["juce_commit"] == JUCE, "JUCE commit mismatch")
+    records = [x for x in spec["files"] if x["path"] == HEADER]
+    need(len(records) == 1 and records[0]["git_blob"] == HEADER_BLOB, "header pin mismatch")
+    edits = records[0]["edits"]
+    need(any("#include <cstdio>" in new for old, new in edits), "stdio include missing")
+    need(all(OLD not in old and OLD not in new for old, new in edits), "preset hook already present")
+    edits.append([OLD, NEW])
+    data = (json.dumps(spec, indent=2) + "\n").encode("utf-8")
+    path.write_bytes(data)
+    print("DESKTOP_PRESET_SPEC", json.dumps({"original_git_blob": SPEC_BLOB,
+          "juce_commit": JUCE, "header_git_blob": HEADER_BLOB, "spec_sha256": sha(data)}))
+
+
+def parse(text):
+    lines = [x.strip() for x in text.splitlines() if x.startswith("DESKTOP_PRESET_")]
+    need(len(lines) == 18, "expected three snapshots, two loader results and refusal witness")
+    result = {}
+    pos = 0
+    for stage in ("before", "after-refusal", "after-load"):
+        if stage != "before":
+            kind = "malformed" if stage == "after-refusal" else "valid"
+            match = re.fullmatch(r"DESKTOP_PRESET_LOAD kind=(\S+) result=([01]) refreshed=([01])", lines[pos])
+            need(match is not None and match[1] == kind, "missing actual loader result")
+            result[kind] = {"loaded": match[2] == "1", "refreshed": match[3] == "1"}
+            pos += 1
+            if kind == "malformed":
+                need(lines[pos] in ("DESKTOP_PRESET_REFUSAL unchanged=0", "DESKTOP_PRESET_REFUSAL unchanged=1"),
+                     "missing refusal state witness")
+                result["refusal_unchanged"] = lines[pos].endswith("=1")
+                pos += 1
+        need(lines[pos] == f"DESKTOP_PRESET_SYNC stage={stage} controller=1",
+             "missing live controller at " + stage)
+        pos += 1
+        values = {}
+        for _ in IDS:
+            m = re.fullmatch(r"DESKTOP_PRESET_PARAM stage=(\S+) id=(\d+) controller=(\S+) cache=(\S+)", lines[pos])
+            pos += 1
+            need(m is not None and m[1] == stage, "invalid observation stage")
+            pid, ctrl, cache = int(m[2]), float(m[3]), float(m[4])
+            need(pid in IDS and pid not in values and all(math.isfinite(v) and 0 <= v <= 1
+                 for v in (ctrl, cache)), "invalid/duplicate parameter observation")
+            values[pid] = {"controller": ctrl, "cache": cache}
+        result[stage] = values
+    return result
+
+
+def qualification_errors(result):
+    errors = []
+    if result["malformed"] != {"loaded": False, "refreshed": False}:
+        errors.append("malformed load was not refused without refresh")
+    if not result["refusal_unchanged"] or result["before"] != result["after-refusal"]:
+        errors.append("malformed load changed preset or observed parameters")
+    if result["valid"] != {"loaded": True, "refreshed": True}:
+        errors.append("valid load or guarded cache refresh failed")
+    # JUCE caches normalized values as float; the held controller returns double.
+    if any(abs(v["controller"] - v["cache"]) > 1e-7 for v in result["after-load"].values()):
+        errors.append("controller and host cache differ after successful load")
+    return errors
+
+
+def report(root, host_receipt, output):
+    host = json.loads(host_receipt.read_text(encoding="utf-8"))
+    native = json.loads((output / "desktop-host-result.json").read_text(encoding="utf-8"))
+    trace = host["editor_trace_source"]
+    need(host["status"] == "PASS" and trace["juce_commit"] == JUCE, "host build identity mismatch")
+    need(trace["spec_sha256"] == sha((root / SPEC).read_bytes()), "trace spec identity mismatch")
+    records = [x for x in trace["files"] if x["path"].replace("\\", "/") == HEADER]
+    need(len(records) == 1 and records[0]["git_blob"] == HEADER_BLOB, "trace header identity mismatch")
+    need(native["host_executable_sha256"] == host["executable_sha256"], "native host hash mismatch")
+    path = output / "preset/save/process.log"
+    need(path.stat().st_size <= 16 * 1024 * 1024, "diagnostic log exceeds bound")
+    data = path.read_bytes()
+    result = parse(data.decode("utf-8", errors="replace"))
+    errors = qualification_errors(result)
+    if native.get("preset", {}).get("preset_pre_observation_callbacks") != 0:
+        errors.append("zero pre-observation callbacks not witnessed")
+    print("DESKTOP_PRESET_OBSERVATION", json.dumps({
+        "status": "CACHE_SYNC_FAIL" if errors else "CACHE_SYNC_PASS", "errors": errors,
+        "source_sha": native["source_sha"],
+        "module_sha256": native["module_sha256"], "host_sha256": host["executable_sha256"],
+        "spec_sha256": trace["spec_sha256"], "instrumented_header_sha256": records[0]["instrumented_sha256"],
+        "process_log_sha256": sha(data), "observations": result}, sort_keys=True))
+    need(not errors, "; ".join(errors))
+
+
+def self_test():
+    rows = []
+    for stage in ("before", "after-refusal", "after-load"):
+        if stage == "after-refusal":
+            rows.extend(("DESKTOP_PRESET_LOAD kind=malformed result=0 refreshed=0",
+                         "DESKTOP_PRESET_REFUSAL unchanged=1"))
+        if stage == "after-load":
+            rows.append("DESKTOP_PRESET_LOAD kind=valid result=1 refreshed=1")
+        rows.append(f"DESKTOP_PRESET_SYNC stage={stage} controller=1")
+        for pid in sorted(IDS):
+            ctrl, cache = (.35, .3500000238) if stage == "after-load" else (.5, .5)
+            rows.append(f"DESKTOP_PRESET_PARAM stage={stage} id={pid} controller={ctrl} cache={cache}")
+    good = "\n".join(rows)
+    assert not qualification_errors(parse(good))
+    for bad in (good + "\n" + rows[0], good.replace("id=3101", "id=3100", 1),
+                good.replace("controller=0.5", "controller=nan", 1),
+                good.replace("controller=1", "controller=0", 1), "\n".join(rows[:-1])):
+        try:
+            parse(bad)
+        except ValueError:
+            continue
+        raise AssertionError("invalid trace accepted")
+    for bad in (good.replace("kind=malformed result=0", "kind=malformed result=1"),
+                good.replace("kind=malformed result=0 refreshed=0", "kind=malformed result=0 refreshed=1"),
+                good.replace("unchanged=1", "unchanged=0"),
+                good.replace("stage=after-refusal id=3100 controller=0.5", "stage=after-refusal id=3100 controller=0.4"),
+                good.replace("kind=valid result=1 refreshed=1", "kind=valid result=1 refreshed=0"),
+                good.replace("cache=0.3500000238", "cache=0.5")):
+        assert qualification_errors(parse(bad)), "negative cache/refusal witness admitted"
+    print("Desktop preset cache/refusal parser fixtures PASS (not native evidence)")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("mode", choices=("prepare", "report", "self-test"))
+    p.add_argument("--research", type=Path)
+    p.add_argument("--host-receipt", type=Path)
+    p.add_argument("--output", type=Path)
+    a = p.parse_args()
+    if a.mode == "prepare":
+        prepare(a.research)
+    elif a.mode == "report":
+        report(a.research, a.host_receipt, a.output)
+    else:
+        self_test()

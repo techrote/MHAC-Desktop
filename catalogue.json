@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "plugins": [
+    {
+      "name": "Formant Insert",
+      "bundle": "MHACFormantInsert.vst3",
+      "kind": "effect",
+      "status": "HOLD_NATIVE_HOST_AND_PRIVATE_CUSTODY",
+      "source_directory": "plugins/formant-insert",
+      "class_fuid_words": {
+        "processor": [
+          "5C1F12A8",
+          "64DC4A13",
+          "A298AC47",
+          "E3CFBC25"
+        ],
+        "controller": [
+          "37BEEA43",
+          "4A7C42F0",
+          "B97DC180",
+          "AB6F5E51"
+        ]
+      },
+      "parameter_ids": [
+        3100,
+        3101,
+        3102,
+        3103,
+        3104,
+        3105
+      ],
+      "state": {
+        "magic": "FM01",
+        "bytes": 36
+      },
+      "donor_reference": {
+        "repository": "techrote/MachineHumanAudioCybersemiotics",
+        "source": "594fc95e2bab9f84fb583c2408a3ef4223994083",
+        "producer_workflow": "566e1f603acd1a038c50f5791a20264a6c53ce0b",
+        "windows_run": 47487653590,
+        "artifact": 15919386198,
+        "wrapper_blob": "460f9806715ca9f09ccc432fd2af499072f34b8a",
+        "generated_core_blob": "c61a8602730d108057bce0029527ead32ee1e03e",
+        "evidence_artifact": 15918957326
+      }
+    }
+  ],
+  "sdk": {
+    "version": "3.8.0 build 66",
+    "root": "9fad9770f2ae8542ab1a548a68c1ad1ac690abe0",
+    "gitlinks": {
+      "base": "3d2e82f8e6bff59c1d8b7a27491a29c2286b5206",
+      "cmake": "de6e54eeaaab35b7145f5c32c279b5e892146e04",
+      "doc": "6d4737c9e70750056e731d88d49aa06eefc8a1a4",
+      "pluginterfaces": "31d6eeba6daaa3e2a8bfbe3e7a90ca0b7fbfbc1c",
+      "public.sdk": "a3911a4615dabbfdfd9d181ee26b05c70c289a95",
+      "tutorials": "33b73dfbb87f3fde3bce8c0a10cae934dc66ad34",
+      "vstgui4": "76823bdbe286e4bdb9f79ab8986af5ce7202336c"
+    }
+  }
+}

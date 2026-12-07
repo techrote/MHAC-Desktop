@@ -1,0 +1,9 @@
+# Formant Insert — selected producer intake (Refs #1)
+
+Draft/HOLD. Creative spectral effect, not a human-evidence claim. Research source 594fc95e2bab9f84fb583c2408a3ef4223994083, producer execution 566e1f603acd1a038c50f5791a20264a6c53ce0b, recipe blob ac6e6c79b283d9fdaca8c11e72358004070e8e13. Historical Windows run 47487653590, package 15919386198, evidence 15918957326 (expiry 2026-12-12 06:13 UTC). Historical only; no Desktop acceptance inferred.
+
+Reconstructed the pinned six-input live/curve transformations, rate correction, host ingress quantization and SDK test linkage from the original recipe. Verified intermediate and final Git blob identities, including wrapper 460f9806715ca9f09ccc432fd2af499072f34b8a, generated core c61a8602730d108057bce0029527ead32ee1e03e and SDK test 311256dcfec2e772938130c5b8d47924ca9fc1b6. Source-manifest.json enumerates all read inputs and staged source hashes; configure verifies staged inputs and generated core. CMake delta: standalone donor paths and verification hook only, plus exact historical test targets. LF checkout enforced. Historical tests passed original 1 MiB Windows stack; no speculative stack change. All DSP and ABI preserved.
+
+SDK root 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 and seven direct gitlinks are retained in SDK-LOCK.txt; CMake also checks recursive status. No SDK source vendored. Fresh Desktop Windows/Linux CI and independent host qualification outstanding. Isolate from #880/#881 bundles with identical class IDs. Stereo float32, default bypass on, params 3100–3105; FM01 36-byte parameter state, not DSP history. Extreme rates are numerical tests, not real-time guarantees. Historical stopped-save failures remain open; do not infer acceptance from active save.
+
+AI-assisted engineering; original research refs remain immutable.
