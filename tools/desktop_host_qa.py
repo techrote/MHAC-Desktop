@@ -139,6 +139,22 @@ def preset_component(path):
     return component(chunks[0])
 
 
+def capture_saved_components(checked, project, directory):
+    """Keep project-save and later preset observations separate, even on failure."""
+    errors = {}
+    for name, read in (
+        ("saved_component", lambda: session_component(project, directory/"session-inspect.xml")),
+        ("exported_preset", lambda: preset_component(directory/"desktop-saved.vstpreset")),
+    ):
+        try:
+            checked[name] = read()
+        except (OSError, ValueError, ET.ParseError, zlib.error) as exc:
+            errors[name] = str(exc)
+    if errors:
+        checked["component_errors"] = errors
+        checked["component_error"] = "; ".join(f"{name}: {reason}" for name, reason in errors.items())
+
+
 def patched_adapter(original):
     require(blob(original) == ADAPTER_BLOB, "unexpected research adapter source")
     source = original.decode("utf-8")
@@ -341,11 +357,7 @@ def qa(args):
             # retain component bytes even when native parameter comparison fails
             if name == "save":
                 project = pathlib.Path(case["native_session_path"])
-                try:
-                    checked["saved_component"] = session_component(project, directory/"session-inspect.xml")
-                    checked["exported_preset"] = preset_component(directory/"desktop-saved.vstpreset")
-                except (OSError, ValueError, ET.ParseError) as exc:
-                    checked["component_error"] = str(exc)
+                capture_saved_components(checked, project, directory)
             else:
                 checked["pre_observation_callbacks"] = raw.get("desktop_pre_observation_callbacks")
                 try:
@@ -552,6 +564,40 @@ def self_test():
         preset.write_bytes(b"VST3"+struct.pack("<I",1)+CID.encode()+struct.pack("<Q",48+len(raw))
                            +raw+b"List"+struct.pack("<I",1)+struct.pack("<4sQQ",b"Comp",48,len(raw)))
         assert preset_component(preset)["status"] == "PASS"
+        # Project serialization and later preset export are distinct observations.
+        # A bad project must not erase an independently readable preset (or vice versa).
+        valid_project = zlib.compress(b"state\0"+outer.encode()+b"\0")
+        valid_xml = xml.read_bytes()
+        valid_preset = preset.read_bytes()
+        stale_raw = struct.pack("<4s4d", b"FM01", 1., .5, .85, 0.)
+        stale_inner = ("<VST3PluginState><IComponent>"+encode(stale_raw)+"</IComponent></VST3PluginState>").encode()
+        stale_outer = encode(b"VC2!"+struct.pack("<I",len(stale_inner))+stale_inner+b"\0")
+        stale_project = zlib.compress(b"state\0"+stale_outer.encode()+b"\0")
+        stale_xml = ('<root><node state="'+stale_outer+'"/></root>').encode()
+        saved_xml = d/"session-inspect.xml"
+        saved_preset = d/"desktop-saved.vstpreset"
+        for project_data, xml_data, preset_data, statuses in (
+            (valid_project, valid_xml, valid_preset, ("PASS", "PASS")),
+            (b"bad zlib header", valid_xml, valid_preset, (None, "PASS")),
+            (zlib.compress(b"unrelated"), valid_xml, valid_preset, (None, "PASS")),
+            (valid_project, b"<broken", valid_preset, (None, "PASS")),
+            (valid_project, None, valid_preset, (None, "PASS")),
+            (valid_project, valid_xml, b"bad", ("PASS", None)),
+            (b"bad zlib header", valid_xml, b"bad", (None, None)),
+            (stale_project, stale_xml, valid_preset, ("FAIL", "PASS")),
+        ):
+            inputs = ((project, project_data), (saved_xml, xml_data), (saved_preset, preset_data))
+            for filename, payload in inputs:
+                if payload is None:
+                    filename.unlink(missing_ok=True)
+                else:
+                    filename.write_bytes(payload)
+            evidence = {}
+            capture_saved_components(evidence, project, d)
+            keys = ("saved_component", "exported_preset")
+            assert tuple(evidence.get(k, {}).get("status") for k in keys) == statuses
+            assert set(evidence.get("component_errors", {})) == {k for k, v in zip(keys, statuses) if v is None}
+            assert all(filename.read_bytes() == payload for filename, payload in inputs if payload is not None)
         # Validate emitted v1 framing, not arbitrary native import support.
         comp = (b"Comp", 48, len(raw))
         cont = (b"Cont", 48+len(raw), 4)
