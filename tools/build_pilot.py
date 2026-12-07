@@ -153,7 +153,7 @@ def main():
     if receipt.exists():
         raise SystemExit("Unexpected existing native CTest receipt")
     run("ctest", "--test-dir", build, "-C", "Release", "--output-on-failure", "--no-tests=error",
-        "--output-junit", receipt)
+        "--output-junit", receipt, "--verbose")
     native_test_receipt(receipt, required)
     print("Native CTest receipt: 4/4 executed and passed", flush=True)
     arch = "x86_64-win" if win else "x86_64-linux"
