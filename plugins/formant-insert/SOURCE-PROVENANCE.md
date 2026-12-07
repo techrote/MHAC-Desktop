@@ -15,3 +15,7 @@ Base `92ecd4cebb96c5198afc6896a2a5b3c0267beb54`. The historical intake above rem
 ### Cold SDK refusal follow-up (Refs #1)
 
 On top of `ce76b93790b1c5f1a8e0f67b1d701b0305ad6ed4`, extend the existing nine-scenario direct SDK test with adverse `setProcessing(true)`, zero-frame parameter flush and positive-frame processing calls before any successful setup; require refusal and unchanged serialized state/output, followed by the existing valid retry. No production code changes, no new CTest target. These are defensive observations, not normal host lifecycle conformance. Native SDK execution remains pending; prior core evidence is unchanged. The manifest retains both historical and intermediate test blob identities.
+
+### Cold output oracle correction (Refs #1)
+
+On top of `ba0e30f06cbc7a6c5acd952f224359f1fe59b8bd`, consume [Independent Host's false-accept finding](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7476175488). Seed both output channels with distinct nonzero values before the cold refusal comparisons, then clear the candidate output before the valid twin sequence. A local C++17 predicate-only mutation witness (GCC 14.2 and Clang 17) detects whole-buffer, single-channel, active-frame and unused-tail clearing and confirms twin initial equality after reset. This demonstrates the oracle, not actual SDK behavior. No production change; SDK execution remains pending in the combined campaign.

@@ -173,6 +173,7 @@ void lifecycleRecovery(){
         // Adverse cold calls: no successful setup or activation has occurred.
         // These refusals are defensive observations, not ordinary host conformance.
         const auto coldState=encode(snapshot(*a));
+        x[0].fill(.125f); x[1].fill(-.25f);
         const auto coldOutput=x;
         REQUIRE(a->setProcessing(true)==kResultFalse);
         REQUIRE(encode(snapshot(*a))==coldState);
@@ -181,6 +182,7 @@ void lifecycleRecovery(){
         REQUIRE(block(*a,in,x,enable,64)==kResultFalse);
         REQUIRE(x==coldOutput&&encode(snapshot(*a))==coldState);
         std::cout<<"PASS SDK adverse cold processing/flush refusal "<<scenario<<"\n";
+        x={}; // Restore identical initial buffers for the normal twin sequence.
         REQUIRE(a->setupProcessing(setup)==kResultOk&&b->setupProcessing(setup)==kResultOk);
         for(auto* e:{a.get(),b.get()}){
             REQUIRE(e->setActive(true)==kResultOk);
