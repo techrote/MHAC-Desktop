@@ -28,7 +28,7 @@
     "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
-    "sdk_ingress_test.cpp": "13e3dd7e24248c18ba607462471b725ac026b118",
+    "sdk_ingress_test.cpp": "b390ae527edf7a3d48e3f3862d2612acf7b5df7b",
     "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
     "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5",
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
@@ -43,6 +43,11 @@
       "automation.hpp": "468814f3148eac177ef05c232a2f939372244331",
       "rate_ingress_test.cpp": "9c3845c253411fbc9abbbe78371cbaf47e61b985",
       "sdk_ingress_test.cpp": "311256dcfec2e772938130c5b8d47924ca9fc1b6"
+    },
+    "test_followup": {
+      "base_commit": "ce76b93790b1c5f1a8e0f67b1d701b0305ad6ed4",
+      "previous_sdk_test_blob": "13e3dd7e24248c18ba607462471b725ac026b118",
+      "disposition": "HOLD: additional adverse cold start/zero-frame/audio refusal checks; SDK execution pending"
     }
   }
 }

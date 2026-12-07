@@ -170,6 +170,17 @@ void lifecycleRecovery(){
         ParameterChanges empty(1),enable(1);point(enable,0,0.);
         REQUIRE(a->setupProcessing(bad)==kResultFalse); // cold refusal
         REQUIRE(encode(snapshot(*a))==encode(defaults));
+        // Adverse cold calls: no successful setup or activation has occurred.
+        // These refusals are defensive observations, not ordinary host conformance.
+        const auto coldState=encode(snapshot(*a));
+        const auto coldOutput=x;
+        REQUIRE(a->setProcessing(true)==kResultFalse);
+        REQUIRE(encode(snapshot(*a))==coldState);
+        REQUIRE(block(*a,in,x,enable,0)==kResultFalse);
+        REQUIRE(x==coldOutput&&encode(snapshot(*a))==coldState);
+        REQUIRE(block(*a,in,x,enable,64)==kResultFalse);
+        REQUIRE(x==coldOutput&&encode(snapshot(*a))==coldState);
+        std::cout<<"PASS SDK adverse cold processing/flush refusal "<<scenario<<"\n";
         REQUIRE(a->setupProcessing(setup)==kResultOk&&b->setupProcessing(setup)==kResultOk);
         for(auto* e:{a.get(),b.get()}){
             REQUIRE(e->setActive(true)==kResultOk);
