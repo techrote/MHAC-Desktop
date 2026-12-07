@@ -30,4 +30,37 @@ int main(){
   }
   for(double v:{-1.,1.01,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()})req(!normalizeHostPoint(0,v));
   for(double r:{0.,999.,1250001.,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()}){Processor p;req(!p.prepare(r));}
+
+  // Rejected reconfiguration is transactional for the core; this is not
+  // a claim that a host may continue processing after failed SDK setup.
+  for(double rate:{16000.,44100.,48000.,96000.,192000.}){
+    for(double bad:{-1.,0.,999.,1250001.,std::numeric_limits<double>::infinity(),
+                    -std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()}){
+      Processor a,b,cold;
+      Meter ma{},mb{};
+      Point enable{0,0.}; Queue q{0,&enable,1};
+      req(!cold.prepare(bad));
+      req(!cold.process(nullptr,nullptr,nullptr,nullptr,0,&q,1,ma));
+      req(a.prepare(rate)&&b.prepare(rate));
+      constexpr int n=257;
+      std::array<float,n> l{},r{},x{},y{},u{},v{};
+      for(int i=0;i<n;++i){l[i]=float(.4*std::sin(.13*i));r[i]=float(.3*std::cos(.03*i));}
+      req(a.process(l.data(),r.data(),x.data(),y.data(),n,&q,1,ma));
+      req(b.process(l.data(),r.data(),u.data(),v.data(),n,&q,1,mb));
+      req(x==u&&y==v);
+      const auto before=encode(a.values());
+      req(!a.prepare(bad)&&encode(a.values())==before);
+      Point morph{0,.375}; Queue flush{1,&morph,1};
+      req(a.process(nullptr,nullptr,nullptr,nullptr,0,&flush,1,ma));
+      req(b.process(nullptr,nullptr,nullptr,nullptr,0,&flush,1,mb));
+      req(a.process(l.data(),r.data(),x.data(),y.data(),n,nullptr,0,ma));
+      req(b.process(l.data(),r.data(),u.data(),v.data(),n,nullptr,0,mb));
+      req(x==u&&y==v&&ma.peak==mb.peak&&ma.rails==mb.rails&&encode(a.values())==encode(b.values()));
+      req(a.prepare(48000.)&&b.prepare(48000.)&&cold.prepare(48000.));
+      req(a.process(l.data(),r.data(),x.data(),y.data(),n,nullptr,0,ma));
+      req(b.process(l.data(),r.data(),u.data(),v.data(),n,nullptr,0,mb));
+      req(x==u&&y==v&&encode(a.values())==encode(b.values()));
+      std::cout<<"PASS core rejected-rate recovery "<<rate<<" / "<<bad<<"\n";
+    }
+  }
 }

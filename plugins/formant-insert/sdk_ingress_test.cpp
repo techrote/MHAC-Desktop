@@ -113,6 +113,7 @@ public:
 }
 
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
+#include "public.sdk/source/vst/hosting/hostclasses.h"
 #include "public.sdk/source/common/memorystream.h"
 #include <iostream>
 #include <memory>
@@ -135,7 +136,106 @@ tresult block(Effect& e,Stereo& in,Stereo& out,ParameterChanges& changes,int32 f
     d.inputs=frames?&i:nullptr;d.outputs=frames?&o:nullptr;d.inputParameterChanges=&changes;
     return e.process(d);
 }
+
+void lifecycleRecovery(){
+    // Direct SDK Effect instance, not loaded-module or DAW evidence.
+    // Valid setup and retry occur disabled; prior-config continuation is
+    // separately labelled an adverse diagnostic, not normal host behavior.
+    HostApplication host;
+    for(int scenario=0;scenario<9;++scenario){
+        auto a=std::make_unique<Effect>(),b=std::make_unique<Effect>();
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->initialize(&host)==kResultOk);
+            SpeakerArrangement in=SpeakerArr::kStereo,out=SpeakerArr::kStereo;
+            REQUIRE(e->setBusArrangements(&in,1,&out,1)==kResultOk);
+            REQUIRE(e->activateBus(kAudio,kInput,0,true)==kResultOk);
+            REQUIRE(e->activateBus(kAudio,kOutput,0,true)==kResultOk);
+        }
+        ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample32;
+        setup.maxSamplesPerBlock=64;setup.sampleRate=44100.;
+        auto bad=setup;
+        switch(scenario){
+            case 0: bad.sampleRate=0.;break;
+            case 1: bad.sampleRate=999.;break;
+            case 2: bad.sampleRate=1250001.;break;
+            case 3: bad.sampleRate=std::numeric_limits<double>::quiet_NaN();break;
+            case 4: bad.sampleRate=std::numeric_limits<double>::infinity();break;
+            case 5: bad.sampleRate=-std::numeric_limits<double>::infinity();break;
+            case 6: bad.symbolicSampleSize=kSample64;break;
+            case 7: bad.maxSamplesPerBlock=0;break;
+            case 8: bad.maxSamplesPerBlock=-1;break;
+        }
+        Stereo in{},x{},y{};
+        for(int i=0;i<N;++i){in[0][i]=float(.4*std::sin(.13*i));in[1][i]=float(.3*std::cos(.03*i));}
+        ParameterChanges empty(1),enable(1);point(enable,0,0.);
+        REQUIRE(a->setupProcessing(bad)==kResultFalse); // cold refusal
+        REQUIRE(encode(snapshot(*a))==encode(defaults));
+        // Adverse cold calls: no successful setup or activation has occurred.
+        // These refusals are defensive observations, not ordinary host conformance.
+        const auto coldState=encode(snapshot(*a));
+        x[0].fill(.125f); x[1].fill(-.25f);
+        const auto coldOutput=x;
+        REQUIRE(a->setProcessing(true)==kResultFalse);
+        REQUIRE(encode(snapshot(*a))==coldState);
+        REQUIRE(block(*a,in,x,enable,0)==kResultFalse);
+        REQUIRE(x==coldOutput&&encode(snapshot(*a))==coldState);
+        REQUIRE(block(*a,in,x,enable,64)==kResultFalse);
+        REQUIRE(x==coldOutput&&encode(snapshot(*a))==coldState);
+        std::cout<<"PASS SDK adverse cold processing/flush refusal "<<scenario<<"\n";
+        x={}; // Restore identical initial buffers for the normal twin sequence.
+        REQUIRE(a->setupProcessing(setup)==kResultOk&&b->setupProcessing(setup)==kResultOk);
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->setActive(true)==kResultOk);
+            REQUIRE(e->setProcessing(true)==kResultOk);
+        }
+        REQUIRE(block(*a,in,x,enable,64)==kResultOk&&block(*b,in,y,enable,64)==kResultOk);
+        REQUIRE(x==y&&encode(snapshot(*a))==encode(snapshot(*b)));
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->setProcessing(false)==kResultOk);
+            REQUIRE(e->setActive(false)==kResultOk);
+        }
+        const auto before=encode(snapshot(*a));
+        REQUIRE(a->setupProcessing(bad)==kResultFalse);
+        REQUIRE(a->getTailSamples()==44100&&encode(snapshot(*a))==before);
+        // Adverse diagnostic: restart using prior valid configuration without
+        // a successful replacement setup. Do not count as ordinary host conformance.
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->setActive(true)==kResultOk);
+            REQUIRE(e->setProcessing(true)==kResultOk);
+        }
+        const auto old=x;
+        REQUIRE(block(*a,in,x,empty,65)==kResultFalse&&x==old&&encode(snapshot(*a))==before);
+        REQUIRE(block(*a,in,x,empty,64)==kResultOk&&block(*b,in,y,empty,64)==kResultOk);
+        REQUIRE(x==y&&encode(snapshot(*a))==encode(snapshot(*b)));
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->setProcessing(false)==kResultOk);
+            REQUIRE(e->setActive(false)==kResultOk);
+        }
+        std::cout<<"PASS adverse prior-configuration diagnostic "<<scenario<<"\n";
+        // Ordinary retry after rejection: valid new rate and block size.
+        REQUIRE(a->setupProcessing(bad)==kResultFalse);
+        setup.sampleRate=96000.;setup.maxSamplesPerBlock=32;
+        REQUIRE(a->setupProcessing(setup)==kResultOk&&b->setupProcessing(setup)==kResultOk);
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->getTailSamples()==96000);
+            REQUIRE(e->setActive(true)==kResultOk);
+            REQUIRE(e->setProcessing(true)==kResultOk);
+        }
+        const auto prior=x;
+        REQUIRE(block(*a,in,x,empty,33)==kResultFalse&&x==prior&&encode(snapshot(*a))==before);
+        REQUIRE(block(*a,in,x,empty,32)==kResultOk&&block(*b,in,y,empty,32)==kResultOk);
+        REQUIRE(x==y&&encode(snapshot(*a))==encode(snapshot(*b))&&encode(snapshot(*a))==before);
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->setProcessing(false)==kResultOk);
+            REQUIRE(e->setActive(false)==kResultOk);
+            REQUIRE(e->terminate()==kResultOk);
+        }
+        std::cout<<"PASS SDK disabled setup/retry lifecycle "<<scenario<<"\n";
+    }
+}
+
 int main(){
+    lifecycleRecovery();
     for(double rate:{1234.568,12345.678,48000.,384000.,1234567.8}){
         auto a=std::make_unique<Effect>(),b=std::make_unique<Effect>();
         ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample32;setup.maxSamplesPerBlock=N;setup.sampleRate=rate;
