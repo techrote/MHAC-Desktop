@@ -28,7 +28,10 @@ TRACE_SPEC_BLOB = "98b1838c7f80271fc252c4a2c0d73ad3dc8e6f29"
 # Exact host-only corrective experiment; computed from pinned spec and literal patch.
 TRACE_SPEC_OBSERVED_SHA256 = "6e653153336fac7a1b875b7ce0ad7c8402ad75e67ed5c4ad59d87c227ec899c5"
 CID = "5C1F12A864DC4A13A298AC47E3CFBC25"
-EXPECTED = (0.0, .35, .75, .15)
+# Pinned fi-w-a fixture (IDs 3100–3103), observed in both native platforms
+# before this correction: host float32-rounded values stored as FM01 doubles.
+# This is a fixture-specific byte oracle, not a restriction on general FM01 ABI.
+FIXTURE_FM01 = bytes.fromhex("464d30310000000000000000000000606666d63f000000000000e83f000000403333c33f")
 MODULES = {
     "win32": ("windows-x64", "Contents/x86_64-win/MHACFormantInsert.vst3"),
     "linux": ("linux-x86_64", "Contents/x86_64-linux/MHACFormantInsert.so"),
@@ -78,10 +81,17 @@ def decode_juce(value):
 def component(data):
     require(len(data) == 36 and data[:4] == b"FM01", "not an exact FM01 component")
     values = struct.unpack("<4d", data[4:])
-    require(all(math.isfinite(x) and 0 <= x <= 1 for x in values),
-            "invalid normalized FM01 values")
+    require(all(math.isfinite(x) and 0 <= x <= 1 for x in values) and values[0] in (0.0, 1.0),
+            "invalid normalized FM01 values or non-binary bypass")
     return {"hex": data.hex(), "sha256": digest(data), "values": list(values),
-            "status": "PASS" if all(abs(x-y) <= 1e-6 for x,y in zip(values, EXPECTED)) else "FAIL"}
+            "status": "PASS" if data == FIXTURE_FM01 else "FAIL"}
+
+
+def require_fixture_components(*observations):
+    require(len(observations) == 3 and all(
+        x.get("status") == "PASS" and x.get("hex") == FIXTURE_FM01.hex()
+        and x.get("sha256") == digest(FIXTURE_FM01) for x in observations),
+        "component observations differ from exact pinned fixture bytes")
 
 
 def session_component(project, xml):
@@ -410,9 +420,9 @@ def qa(args):
                 require(len(a) == len(b), "native audio length mismatch")
                 item["max_audio_delta"] = max(abs(x-y) for x,y in zip(a,b))
                 require(item["max_audio_delta"] <= case["expected"]["audio_abs_tolerance"], "native audio differs")
-                require(all(x.get("status") == "PASS" for x in
-                    (before.get("saved_component", {}), before.get("exported_preset", {}), after.get("restored_component", {}))),
-                    "component state or native preset differs from nondefault tuple")
+                require_fixture_components(before.get("saved_component", {}),
+                                           before.get("exported_preset", {}),
+                                           after.get("restored_component", {}))
                 item["status"] = "PASS"
                 if mode == "active":
                     active_reference_samples = a
@@ -441,6 +451,9 @@ def qa(args):
                 require(p["process"]["pid"] not in (reference["process"]["pid"], restored["process"]["pid"]),
                         "fresh preset process not witnessed")
                 require(p["topology_sha256"] == reference["topology_sha256"], "preset graph topology differs")
+                require_fixture_components(p.get("imported_component", {}),
+                                           p.get("saved_component", {}),
+                                           p.get("exported_preset", {}))
                 expected_component = reference["exported_preset"]["sha256"]
                 require(all(p.get(key, {}).get("status") == "PASS" and
                             p[key]["sha256"] == expected_component
@@ -492,7 +505,39 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError("untrusted editor trace spec admitted")
-    raw = struct.pack("<4s4d", b"FM01", *EXPECTED)
+    raw = FIXTURE_FM01
+    assert digest(raw) == "1c928e88c306d00dc53a5dbfef161db46f59343ec7ac533313c866061ae2d503"
+    assert raw == struct.pack("<4s4d", b"FM01", *struct.unpack("<4f", struct.pack("<4f", 0., .35, .75, .15)))
+    canonical = component(raw)
+    require_fixture_components(canonical, canonical, canonical)
+    values = struct.unpack("<4d", raw[4:])
+    valid_noncanonical = [struct.pack("<4s4d", b"FM01", *v) for v in (
+        (0., .35, .75, .15), (-0., *values[1:]),
+        (0., math.nextafter(values[1], math.inf), *values[2:]),
+        (*values[:3], values[3]+5e-7), (1., .5, .85, 0.))]
+    assert digest(valid_noncanonical[-1]) == "e7267e7f52707a978ace01b4a13b79ef884e5a9c187ee6162ab51d1044ee63b0"
+
+    def refused(fn, *args):
+        try:
+            fn(*args)
+        except ValueError:
+            return
+        raise AssertionError("incorrect exact-state acceptance")
+
+    for data in valid_noncanonical:
+        record = component(data)
+        assert record["status"] == "FAIL"
+        for i in range(3):
+            mixed = [canonical]*3
+            mixed[i] = record
+            refused(require_fixture_components, *mixed)
+        # PASS labels alone cannot erase distinct bytes or hashes.
+        refused(require_fixture_components, canonical, dict(record, status="PASS"), canonical)
+    for x in (5e-7, math.nextafter(0., 1.), float("nan"), float("inf"), -1., 2.):
+        refused(component, struct.pack("<4s4d", b"FM01", x, *values[1:]))
+    for x in ({}, dict(canonical, sha256="0"*64), dict(canonical, hex="00"*36)):
+        refused(require_fixture_components, canonical, x, canonical)
+    refused(require_fixture_components, canonical, canonical)
     enc = "".join(ALPHABET[(int.from_bytes(raw, "little") >> i) & 63] for i in range(0,len(raw)*8,6))
     assert decode_juce(str(len(raw))+"."+enc) == raw
     assert component(raw)["status"] == "PASS"
