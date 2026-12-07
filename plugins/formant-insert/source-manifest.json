@@ -28,7 +28,7 @@
     "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
-    "sdk_ingress_test.cpp": "c5a2d1a6caee73e081e226a43cfa115a56ac88a3",
+    "sdk_ingress_test.cpp": "cd4d6f94377afe69c2ec0fa5feb5c9c05191aa70",
     "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
     "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5",
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
@@ -53,6 +53,11 @@
       "base_commit": "ba0e30f06cbc7a6c5acd952f224359f1fe59b8bd",
       "previous_sdk_test_blob": "b390ae527edf7a3d48e3f3862d2612acf7b5df7b",
       "disposition": "HOLD: nonzero stereo canary and twin reset; SDK execution pending"
+    },
+    "stopped_flush_sdk_followup": {
+      "base_commit": "2d7f4d004457b62ea9f046c6445773950fff2927",
+      "previous_sdk_test_blob": "c5a2d1a6caee73e081e226a43cfa115a56ac88a3",
+      "disposition": "HOLD: direct SDK all-four stopped-flush fixture; native execution pending; not ordinary host acceptance"
     }
   }
 }
