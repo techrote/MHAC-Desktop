@@ -6,7 +6,7 @@ Shared integration adds an opt-in `--handoff` to tools/build_pilot.py. When the 
 
 Host owns the independent test harness and actual active/stopped-save component byte checks, native render, preset/state, adverse controls and platform adjudication. Mergedown owns workflow wiring; coordinate one targeted run per platform once the harness is ready. The public repository remains unsuitable for private binary delivery. Owner-approved non-public retrieval is still required before any owner distribution. No new catalogue intake.
 
-Local fixture test command: `cd tools && python -m unittest -v test_stage_pilot.py` (Linux Python 3.13.5, five tests passed; synthetic module bytes only, not platform execution). CI intentionally not retriggered on this preparation-only commit: no duplicate green producer run while the independent host harness is absent. Future integrated campaign remains required.
+Local fixture test command: `cd tools && python -m unittest -v test_stage_pilot.py` (Linux Python 3.13.5, five tests passed; synthetic module bytes only, not platform execution). That preparation-only commit did not retrigger CI. The later independent host harness did execute on both platforms at the frozen Draft #2 head `92ecd4cebb96c5198afc6896a2a5b3c0267beb54` ([run 47732164140](https://github.com/techrote/MHAC-Desktop/actions/runs/47732164140)); stopped-save component/preset and fresh restore failed on both. Those local ZIPs are not retrievable evaluation packages. Do not rerun the unchanged failure. The next changed combined campaign requires the existing corrective owner's demonstrated intervention, exact adoption, independent acceptance, and authorized private custody.
 
 ## Staged package branding and source execution
 
