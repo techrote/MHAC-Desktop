@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 from stage_pilot import BUNDLE, MODULES, digest, stage
-from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin, native_test_receipt, verify_sdk_metadata
+from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin, native_test_receipt, verify_sdk_metadata, sdk_case_receipt
 
 
 class StageTest(unittest.TestCase):
@@ -341,6 +341,38 @@ class NativeCTestReceiptTest(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(SystemExit, "Incomplete or unsuccessful"):
                             native_test_receipt(path, required)
+
+
+    def test_direct_sdk_case_receipt(self):
+        import xml.etree.ElementTree as ET
+        lines = [prefix + str(i) for i in range(9) for prefix in (
+            "PASS SDK adverse cold processing/flush refusal ",
+            "PASS adverse prior-configuration diagnostic ",
+            "PASS SDK disabled setup/retry lifecycle ")]
+        lines.append("PASS SDK direct stopped all-four flush / exact FM01 / fresh restore / negative control (adverse diagnostic)")
+        for rate in ("1234.57", "12345.7", "48000", "384000", "1.23457e+06"):
+            lines.append("PASS actual SDK IParameterChanges / Effect::process rate " + rate
+                         + " fractional offsets 31/1024/2047, zero-frame, malformed refusal")
+        good = "\n".join(lines) + "\n"
+        suite = ET.Element("testsuite")
+        case = ET.SubElement(suite, "testcase", name="formant_sdk_ingress")
+        out = ET.SubElement(case, "system-out")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / "receipt.xml"
+            for text in (good, good.replace("e+06 ", "e+006 ")):
+                out.text = text
+                ET.ElementTree(suite).write(p, encoding="utf-8")
+                sdk_case_receipt(p)
+            for text in ("\n".join(lines[:-1]), good + lines[0] + "\n",
+                         "\n".join([lines[1], lines[0], *lines[2:]]),
+                         good.replace("refusal 8", "refusal 9"),
+                         good.replace("rate 48000 ", "rate 44100 "), "",
+                         good + "\n[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]",
+                         good.replace("negative control", "wrong control")):
+                out.text = text
+                ET.ElementTree(suite).write(p, encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "Incomplete or unexpected direct SDK"):
+                    sdk_case_receipt(p)
 
 
 class ValidatorSummaryTest(unittest.TestCase):

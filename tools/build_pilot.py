@@ -133,6 +133,28 @@ def native_test_receipt(path, required):
         raise SystemExit("Incomplete or unsuccessful native CTest receipt")
 
 
+def sdk_case_receipt(path):
+    """Require the reviewed direct SDK fixture's full 33-case output."""
+    suite = ET.parse(path).getroot()
+    cases = [c for c in suite.findall("testcase") if c.get("name") == "formant_sdk_ingress"]
+    if len(cases) != 1:
+        raise SystemExit("Missing direct SDK case receipt")
+    output = cases[0].findtext("system-out") or ""
+    expected = [prefix + str(i) for i in range(9) for prefix in (
+        "PASS SDK adverse cold processing/flush refusal ",
+        "PASS adverse prior-configuration diagnostic ",
+        "PASS SDK disabled setup/retry lifecycle ")]
+    expected.append("PASS SDK direct stopped all-four flush / exact FM01 / fresh restore / negative control (adverse diagnostic)")
+    expected.extend("PASS actual SDK IParameterChanges / Effect::process rate " + rate
+                    + " fractional offsets 31/1024/2047, zero-frame, malformed refusal"
+                    for rate in ("1234.57", "12345.7", "48000", "384000", "1.23457e+06"))
+    # MSVC and libstdc++ may use different exponent zero padding.
+    observed = [re.sub(r"e\+0+6(?= )", "e+06", line) for line in output.splitlines()
+                if line.startswith("PASS ")]
+    if observed != expected or "test output was removed" in output:
+        raise SystemExit("Incomplete or unexpected direct SDK case receipt")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sdk", required=True, type=pathlib.Path)
@@ -176,9 +198,10 @@ def main():
     if receipt.exists():
         raise SystemExit("Unexpected existing native CTest receipt")
     run("ctest", "--test-dir", build, "-C", "Release", "--output-on-failure", "--no-tests=error",
-        "--output-junit", receipt, "--verbose")
+        "--output-junit", receipt, "--test-output-size-passed", "16384", "--verbose")
     native_test_receipt(receipt, required)
-    print("Native CTest receipt: 4/4 executed and passed", flush=True)
+    sdk_case_receipt(receipt)
+    print("Native CTest receipt: 4/4 executed and passed; 33/33 direct SDK case markers", flush=True)
     arch = "x86_64-win" if win else "x86_64-linux"
     module = "MHACFormantInsert.vst3" if win else "MHACFormantInsert.so"
     bundles = [p for p in build.rglob("MHACFormantInsert.vst3") if p.is_dir() and (p/"Contents"/arch/module).is_file()]
