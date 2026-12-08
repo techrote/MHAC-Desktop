@@ -155,6 +155,21 @@ def sdk_case_receipt(path):
         raise SystemExit("Incomplete or unexpected direct SDK case receipt")
 
 
+def dependency_receipt(isolated, module_sha, *, win):
+    """Log static dependencies of the identity-bound extracted module."""
+    extracted_sha = hashlib.sha256(isolated.read_bytes()).hexdigest()
+    if extracted_sha != module_sha:
+        raise SystemExit("Extracted module changed before dependency inspection")
+    platform = "Windows" if win else "Linux"
+    print(platform + " extracted module dependency witness SHA256:", extracted_sha, flush=True)
+    if win:
+        run("dumpbin.exe", "/DEPENDENTS", isolated)
+    else:
+        run("readelf", "--wide", "--file-header", "--dynamic", "--version-info", isolated)
+    if hashlib.sha256(isolated.read_bytes()).hexdigest() != module_sha:
+        raise SystemExit("Extracted module changed during dependency inspection")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sdk", required=True, type=pathlib.Path)
@@ -224,13 +239,7 @@ def main():
                          (source / "SDK-LOCK.txt").read_bytes(), (sdk / "LICENSE.txt").read_bytes(),
                          (source / "RIGHTS-AND-NOTICES.md").read_bytes())
         validate(isolated.parents[2])
-        if win:
-            # Static dependency witness of the actual extracted module, not the historical producer.
-            extracted_sha = hashlib.sha256(isolated.read_bytes()).hexdigest()
-            if extracted_sha != module_sha:
-                raise SystemExit("Extracted module changed before dependency inspection")
-            print("Windows extracted module dependency witness SHA256:", extracted_sha, flush=True)
-            run("dumpbin.exe", "/DEPENDENTS", isolated)
+        dependency_receipt(isolated, module_sha, win=win)
         print("Isolated QA module:", isolated, flush=True)
     print("Built-bundle validation only; extracted package and independent host admission remain HOLD.")
 
