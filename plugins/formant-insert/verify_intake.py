@@ -1,4 +1,4 @@
-"""Fail closed on changed selected source or generated core."""
+"""Fail closed on changed selected source or either generated header."""
 import hashlib
 import json
 from pathlib import Path
@@ -11,6 +11,13 @@ def blob(p):
 for name, expected in manifest["files"].items():
     if blob(root / name) != expected:
         raise SystemExit("source intake mismatch: " + name)
-if blob(Path(sys.argv[1])) != manifest["generated_core_blob"]:
+core = Path(sys.argv[1])
+for name in ("formant_core.hpp", "insert.hpp"):
+    shadow = root / name
+    if shadow.exists() or shadow.is_symlink():
+        raise SystemExit("source-root generated header shadow: " + name)
+if blob(core) != manifest["generated_core_blob"]:
     raise SystemExit("generated core mismatch")
-print("Verified exact selected Formant Insert intake and generated core")
+if blob(core.with_name("insert.hpp")) != manifest["files"]["source/insert.hpp"]:
+    raise SystemExit("generated insert mismatch")
+print("Verified exact selected Formant Insert intake and both generated headers")
