@@ -94,6 +94,134 @@ def require_fixture_components(*observations):
         "component observations differ from exact pinned fixture bytes")
 
 
+def native_session_state(raw, xml_root):
+    """Strict bounded reader for the pinned Element/JUCE pilot ValueTree.
+
+    This is an evidence decoder, not a general project importer. JUCE's
+    writeToStream framing is checked before interpreting any property.
+    """
+    pos = nodes = fields = 0
+    native = []
+
+    def take(n, end):
+        nonlocal pos
+        require(0 <= n <= end-pos, "truncated native ValueTree")
+        value = raw[pos:pos+n]
+        pos += n
+        return value
+
+    def count(end):
+        n = take(1, end)[0]
+        require(n <= 4, "invalid native compressed integer")
+        data = take(n, end)
+        require(not data or data[-1] != 0, "noncanonical native compressed integer")
+        value = int.from_bytes(data, "little")
+        require(value <= 0x7fffffff, "native compressed integer outside range")
+        return value
+
+    def name(end):
+        nonlocal pos
+        stop = raw.find(b"\0", pos, min(end, pos+1024))
+        require(stop > pos, "invalid native type/property name")
+        return take(stop-pos+1, end)[:-1].decode("utf-8")
+
+    def variant(end, depth=0):
+        nonlocal fields
+        fields += 1
+        require(fields <= 65536 and depth <= 64, "native variant budget exceeded")
+        size = count(end)
+        require(size <= end-pos, "native variant extent invalid")
+        if not size:
+            return None
+        stop = pos+size
+        marker = take(1, stop)[0]
+        if marker in (1, 6, 4):
+            value = struct.unpack({1: "<i", 6: "<q", 4: "<d"}[marker],
+                                  take({1: 4, 6: 8, 4: 8}[marker], stop))[0]
+        elif marker in (2, 3, 9):
+            value = {2: True, 3: False, 9: None}[marker]
+        elif marker == 5:
+            data = take(stop-pos, stop)
+            require(data.endswith(b"\0") and b"\0" not in data[:-1],
+                    "invalid native string extent")
+            value = data[:-1].decode("utf-8")
+        elif marker == 8:
+            value = take(stop-pos, stop)
+        elif marker == 7:
+            n = count(stop)
+            require(n <= 65536-fields and n <= stop-pos, "native array budget exceeded")
+            for _ in range(n):
+                variant(stop, depth+1)
+            value = None  # arrays are not identity or state properties
+        else:
+            raise ValueError("unknown native variant marker")
+        require(pos == stop, "native variant trailing data")
+        return value
+
+    def tree(path):
+        nonlocal nodes
+        nodes += 1
+        require(nodes <= 16384 and len(path) < 64, "native tree budget exceeded")
+        path += (name(len(raw)),)
+        props = {}
+        n = count(len(raw))
+        require(n <= 65536-fields and n <= len(raw)-pos, "native property budget exceeded")
+        for _ in range(n):
+            key = name(len(raw))
+            require(key not in props, "duplicate native property")
+            props[key] = variant(len(raw))
+        native.append((path, props))
+        n = count(len(raw))
+        require(n <= 16384-nodes and n <= len(raw)-pos, "native child budget exceeded")
+        for _ in range(n):
+            tree(path)
+
+    tree(())
+    require(pos == len(raw), "native ValueTree trailing data")
+    inspection = []
+    stack = [((), xml_root)]
+    while stack:
+        path, node = stack.pop()
+        require(len(inspection) < 16384 and len(path) < 64, "inspection tree budget exceeded")
+        path += (node.tag,)
+        inspection.append((path, node.attrib))
+        stack.extend((path, child) for child in node)
+
+    graph_path = ("Session", "graphs", "Node")
+    plugin_path = graph_path + ("nodes", "Node")
+
+    def selected(records, xml=False):
+        def unique(path):
+            matches = [p for k, p in records if k == path]
+            require(len(matches) == 1, "expected unique pilot graph/container")
+            return matches[0]
+        unique(("Session",))
+        unique(("Session", "graphs"))
+        graph = unique(graph_path)
+        unique(graph_path + ("nodes",))
+        require(graph.get("type") == "Graph", "wrong pilot graph type")
+        matches = [p for k, p in records if k == plugin_path and
+                   (p.get("id") == ("100" if xml else 100) or p.get("format") == "VST3")]
+        require(len(matches) == 1, "expected unique pilot VST3 node")
+        plugin = matches[0]
+        node_id = plugin.get("id")
+        require(type(node_id) is (str if xml else int) and node_id == ("100" if xml else 100)
+                and plugin.get("format") == "VST3" and plugin.get("type") == "plugin"
+                and plugin.get("name") == "MHAC FORMANT INSERT", "wrong pilot node identity")
+        states = [p for _, p in records if "state" in p]
+        require(len(states) == 1 and states[0] is plugin and
+                isinstance(plugin["state"], str) and plugin["state"], "state not on unique pilot node")
+        identity = (graph.get("uuid"), graph.get("name"), plugin.get("uuid"),
+                    plugin.get("identifier"), plugin.get("pluginIdentifierString"))
+        require(all(isinstance(v, str) and v for v in identity), "missing pilot graph/node identity")
+        return identity, plugin["state"]
+
+    identity, state = selected(native)
+    require((identity, state) == selected(inspection, xml=True),
+            "inspection graph/node/state differs from native project")
+    return state
+
+
 def session_component(project, xml):
     # The XML is the same native model's inspection export, not an independent
     # project. Bind its exact state property back to the actual compressed ValueTree.
@@ -105,10 +233,7 @@ def session_component(project, xml):
     raw = decoder.decompress(project.read_bytes(), LIMIT + 1)
     require(len(raw) <= LIMIT and decoder.eof and not decoder.unused_data
             and not decoder.unconsumed_tail, "native project compression extent invalid")
-    states = [n.attrib["state"] for n in ET.parse(xml).iter()
-              if "state" in n.attrib and n.attrib["state"]]
-    require(len(states) == 1, "expected exactly one serialized plugin state")
-    encoded = states[0]
+    encoded = native_session_state(raw, ET.parse(xml).getroot())
     require(raw.count(encoded.encode("ascii")) == 1, "XML state not bound uniquely to saved native project")
     state = decode_juce(encoded)
     require(len(state) >= 9 and state[:4] == b"VC2!", "unexpected JUCE VST3 state container")
@@ -594,11 +719,45 @@ def self_test():
                 continue
             raise AssertionError("invalid callback witness accepted")
         project, xml, preset = d/"native.els", d/"session.xml", d/"native.vstpreset"
-        xml.write_text('<root><node state="'+outer+'"/></root>', encoding="utf-8")
+        def fixture_tree(state):
+            def ci(value):
+                data = value.to_bytes((value.bit_length()+7)//8, "little")
+                return bytes([len(data)])+data
+            def string(value):
+                return value.encode("utf-8")+b"\0"
+            def node(tag, props, children=()):
+                data = string(tag)+ci(len(props))
+                for key, value in props:
+                    body = b"\x01"+struct.pack("<i", value) if type(value) is int else b"\x05"+string(value)
+                    data += string(key)+ci(len(body))+body
+                return data+ci(len(children))+b"".join(children)
+            p = [("id",100),("type","plugin"),("name","MHAC FORMANT INSERT"),("format","VST3"),
+                 ("uuid","plugin-uuid"),("identifier","module-path"),("pluginIdentifierString","plugin-key"),
+                 ("state",state)]
+            g = [("type","Graph"),("uuid","graph-uuid"),("name","pilot-graph")]
+            data = node("Session", [], [node("graphs", [], [node("Node",g,[node("nodes",[],[node("Node",p)])])])])
+            root = ET.Element("Session")
+            graph = ET.SubElement(ET.SubElement(root,"graphs"),"Node",dict(g))
+            ET.SubElement(ET.SubElement(graph,"nodes"),"Node",{k:str(v) for k,v in p})
+            return data, ET.tostring(root)
+        tree, inspection = fixture_tree(outer)
+        xml.write_bytes(inspection)
         for window in (15, 31):
             writer = zlib.compressobj(wbits=window)
-            project.write_bytes(writer.compress(b"state\0"+outer.encode()+b"\0")+writer.flush())
+            project.write_bytes(writer.compress(tree)+writer.flush())
             assert session_component(project, xml)["status"] == "PASS"
+        for bad in (tree.replace(b"state\0",b"stale\0"), tree[:-1], tree+b"\0",
+                    tree.replace(b"id\0\x01\x05\x01\x64\0\0\0", b"id\0\x01\x05\x01\x65\0\0\0"),
+                    tree.replace(b"uuid\0",b"name\0",1),
+                    tree.replace(b"state\0",b"other\0"),
+                    tree.replace(b"\x05"+outer.encode()+b"\0",b"\x08"+outer.encode()+b"\0")):
+            assert bad != tree
+            project.write_bytes(zlib.compress(bad))
+            refused(session_component, project, xml)
+        project.write_bytes(zlib.compress(tree))
+        xml.write_bytes(inspection.replace(b"plugin-uuid",b"wrong-uuid"))
+        refused(session_component, project, xml)
+        xml.write_bytes(inspection)
         project.write_bytes(zlib.compress(b"unrelated"))
         try:
             session_component(project, xml)
@@ -611,14 +770,14 @@ def self_test():
         assert preset_component(preset)["status"] == "PASS"
         # Project serialization and later preset export are distinct observations.
         # A bad project must not erase an independently readable preset (or vice versa).
-        valid_project = zlib.compress(b"state\0"+outer.encode()+b"\0")
+        valid_project = zlib.compress(tree)
         valid_xml = xml.read_bytes()
         valid_preset = preset.read_bytes()
         stale_raw = struct.pack("<4s4d", b"FM01", 1., .5, .85, 0.)
         stale_inner = ("<VST3PluginState><IComponent>"+encode(stale_raw)+"</IComponent></VST3PluginState>").encode()
         stale_outer = encode(b"VC2!"+struct.pack("<I",len(stale_inner))+stale_inner+b"\0")
-        stale_project = zlib.compress(b"state\0"+stale_outer.encode()+b"\0")
-        stale_xml = ('<root><node state="'+stale_outer+'"/></root>').encode()
+        stale_tree, stale_xml = fixture_tree(stale_outer)
+        stale_project = zlib.compress(stale_tree)
         saved_xml = d/"session-inspect.xml"
         saved_preset = d/"desktop-saved.vstpreset"
         for project_data, xml_data, preset_data, statuses in (
