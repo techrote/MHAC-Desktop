@@ -354,6 +354,91 @@ def verify_trace_spec(original, worktree, prepare):
                 "editor trace spec differs from exact corrective experiment transformation")
 
 
+def verify_research_inputs(root, allowed=()):
+    """Authenticate raw pinned host inputs, including ignored import shadows."""
+    paths = tuple((ROOT / p).as_posix() for p in (
+        "orchestration", "adapters/element", "HOST-LOCK.json", "CONTRACT.md",
+        "fixtures/effects/fi-w-a.json"))
+    allowed = set(allowed)
+    require(allowed <= {ADAPTER.as_posix(), TRACE_SPEC.as_posix()}, "unexpected raw input exception")
+    found = set()
+    for entry in git(root, "ls-tree", "-r", "-z", "HEAD", "--", *paths).split(b"\0"):
+        if not entry:
+            continue
+        meta, name = entry.split(b"\t", 1)
+        mode, kind, expected = meta.decode("ascii").split()
+        rel = name.decode("utf-8")
+        path = root / rel
+        require(mode in ("100644", "100755") and kind == "blob" and path.is_file()
+                and not any(p.is_symlink() for p in (path, *path.parents) if root in p.parents),
+                "nonordinary research input: " + rel)
+        if rel not in allowed:
+            require(blob(path.read_bytes()) == expected, "research raw input mismatch: " + rel)
+        found.add(rel)
+    require(allowed <= found and all(any(f == p or f.startswith(p + "/") for f in found)
+                                    for p in paths), "missing pinned research inputs")
+    for entry in git(root, "ls-files", "-v", "-z", "--", *paths).split(b"\0"):
+        require(not entry or not (entry[:1].islower() or entry[:1] == b"S"),
+                "hidden research index flag: " + repr(entry))
+    require(not git(root, "ls-files", "--others", "-z", "--", *paths),
+            "unexpected untracked research host input")
+    return len(found)
+
+
+def test_research_input_guard():
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="mhac-host-input-") as directory:
+        root = pathlib.Path(directory).resolve()
+        def g(*args):
+            return git(root, *args)
+        g("init", "-q")
+        g("config", "core.autocrlf", "false")
+        helper = ROOT / "orchestration/common.py"
+        paths = (helper, ADAPTER, TRACE_SPEC, ROOT / "HOST-LOCK.json",
+                 ROOT / "CONTRACT.md", ROOT / "fixtures/effects/fi-w-a.json")
+        for path in paths:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_bytes(b"pinned\n")
+        g("add", ".")
+        g("-c", "user.name=MHAC fixture", "-c", "user.email=fixture@example.invalid",
+          "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+        assert verify_research_inputs(root) == len(paths)
+        def refused(allowed=()):
+            try:
+                verify_research_inputs(root, allowed)
+            except ValueError:
+                return
+            raise AssertionError("unexpected research input admitted")
+        # Git diff alone can miss hidden tracked edits and untracked import shadows.
+        g("update-index", "--assume-unchanged", helper.as_posix())
+        (root / helper).write_bytes(b"modified\n")
+        assert not g("diff", "--name-only", "HEAD")
+        refused()
+        (root / helper).write_bytes(b"pinned\n")
+        refused()  # Even a currently clean hidden index flag is inadmissible.
+        g("update-index", "--no-assume-unchanged", helper.as_posix())
+        g("update-index", "--skip-worktree", helper.as_posix())
+        refused()
+        g("update-index", "--no-skip-worktree", helper.as_posix())
+        shadow = root / ROOT / "orchestration/common/__init__.py"
+        shadow.parent.mkdir()
+        shadow.write_bytes(b"shadow\n")
+        (root / ".git/info/exclude").write_text("**/orchestration/common/\n", encoding="utf-8")
+        assert not g("diff", "--name-only", "HEAD") and not g("status", "--porcelain")
+        refused()
+        shadow.unlink()
+        shadow.parent.rmdir()
+        (root / helper).write_bytes(b"pinned\r\n")
+        refused()
+        (root / helper).write_bytes(b"pinned\n")
+        for path in (ADAPTER, TRACE_SPEC):
+            (root / path).write_bytes(b"transformed\n")
+        refused()
+        assert verify_research_inputs(root, (ADAPTER.as_posix(), TRACE_SPEC.as_posix())) == len(paths)
+        refused((helper.as_posix(),))
+        print("Research raw host input guard: 9/9 expected outcomes (synthetic Git fixture)")
+
+
 def verify_research(root, prepare=False):
     require(git(root, "rev-parse", "HEAD").decode().strip() == PIN, "research HEAD mismatch")
     original = git(root, "show", "HEAD:" + ADAPTER.as_posix())
@@ -367,6 +452,8 @@ def verify_research(root, prepare=False):
     require(path.read_bytes() == expected, "local observation extension differs from exact prepared bytes")
     changes = git(root, "diff", "--name-only", "-z", "HEAD").decode().split("\0")
     verify_research_changes([p for p in changes if p], prepare)
+    count = verify_research_inputs(root, [p for p in changes if p])
+    print("Research raw host inputs verified:", count, flush=True)
     return digest(expected)
 
 
@@ -611,6 +698,7 @@ def qa(args):
 
 
 def self_test():
+    test_research_input_guard()
     # Preparation and execution have different, exact mutation sets.
     adapter, spec = ADAPTER.as_posix(), TRACE_SPEC.as_posix()
     verify_research_changes([adapter], True)
@@ -837,6 +925,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--research", type=pathlib.Path)
     p.add_argument("--prepare-host", action="store_true")
+    p.add_argument("--verify-host-inputs", choices=("pristine", "prepared"))
     p.add_argument("--self-test", action="store_true")
     p.add_argument("--handoff", type=pathlib.Path)
     p.add_argument("--host-receipt", type=pathlib.Path)
@@ -846,6 +935,14 @@ def main():
         self_test()
         return 0
     require(args.research is not None, "pinned research checkout required")
+    if args.verify_host_inputs:
+        root = args.research.resolve()
+        require(git(root, "rev-parse", "HEAD").decode().strip() == PIN, "research HEAD mismatch")
+        if args.verify_host_inputs == "pristine":
+            print("Research pristine raw host inputs verified:", verify_research_inputs(root), flush=True)
+        else:
+            verify_research(root)
+        return 0
     if args.prepare_host:
         print("Desktop observation-only adapter SHA256", verify_research(args.research.resolve(), prepare=True))
         return 0

@@ -73,6 +73,7 @@ jobs:
           echo "Research adapter pinned=$pinned raw=$raw"
           test "$pinned" = b57360e2e3f37e554c9e6032dc2d78e086716966
           test "$raw" = "$pinned"
+          python tools/desktop_host_qa.py --research research-intake --verify-host-inputs pristine
       - name: MSVC x64 environment
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -100,6 +101,7 @@ jobs:
           test "$(git -C research-intake rev-parse HEAD)" = "$RESEARCH_PIN"
           python tools/desktop_host_qa.py --research research-intake --prepare-host
           python tools/desktop_preset_observation.py prepare --research research-intake
+          python tools/desktop_host_qa.py --research research-intake --verify-host-inputs prepared
       - name: Build actual pinned Element host before producer
         run: |
           python research-intake/tools/experimental/vst-host-qualification/orchestration/build_host.py \
