@@ -1,4 +1,15 @@
 cmake_minimum_required(VERSION 3.25)
+# Reject in-source configuration before prepare.py can write generated headers
+# into the checkout. Resolve aliases (symlinks/junctions) before comparing.
+file(REAL_PATH "${CMAKE_CURRENT_SOURCE_DIR}" formant_source_real)
+file(REAL_PATH "${CMAKE_CURRENT_BINARY_DIR}" formant_binary_real)
+if(CMAKE_HOST_WIN32)
+  string(TOLOWER "${formant_source_real}" formant_source_real)
+  string(TOLOWER "${formant_binary_real}" formant_binary_real)
+endif()
+if(formant_source_real STREQUAL formant_binary_real)
+  message(FATAL_ERROR "Formant Insert requires an out-of-source build. Choose a separate -B directory; remove only CMakeCache.txt/CMakeFiles created by the failed configure before retrying.")
+endif()
 project(MHACFormantInsert VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

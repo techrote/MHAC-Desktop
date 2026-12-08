@@ -20,7 +20,7 @@
   "historical_staged_cmake_blob": "f906fcc81c4213ac5144bc9c45459b4d7b574fd6",
   "generated_core_blob": "c61a8602730d108057bce0029527ead32ee1e03e",
   "files": {
-    "CMakeLists.txt": "a3dd44fbe61d502bd702154b65c91e480358be94",
+    "CMakeLists.txt": "20c6d0064612e26e40f269883c187f52290b1c38",
     "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
     "prepare.py": "e1f3aa2e84325df315fa008e4c351b69e01949f6",
     "automation.hpp": "4c1de4aee345abec3ca8db824da84c22b6331809",
@@ -70,6 +70,11 @@
       "previous_cmake_blob": "79fb2eb87fa80e2f4722c4b411ef986da28d4d7d",
       "previous_verifier_blob": "f31dab5c2abe3249de8184276d9169a2f937b084",
       "disposition": "HOLD: build-time intake verification; synthetic CMake mutation witness only; native combined qualification pending"
+    },
+    "in_source_configure_followup": {
+      "base_commit": "5797e1d8f093260241251861317321e5ce39bdd5",
+      "previous_cmake_blob": "a3dd44fbe61d502bd702154b65c91e480358be94",
+      "disposition": "HOLD: prevent source-root header writes before rejecting an in-source configure; authentic donor/header and local CMake fixture evidence, native combined qualification pending"
     }
   }
 }
