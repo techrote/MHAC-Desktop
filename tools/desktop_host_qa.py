@@ -606,6 +606,7 @@ def qa(args):
                                               str(rp), "--mhac-phase", name],
                     cwd=host_receipt.get("working_directory", str(executable.parent)),
                     log_path=directory/"process.log", timeout=180, env=environment)
+            process["log_sha256"] = common.sha256(directory / "process.log")
             require(not process["timed_out"] and rp.is_file(), "native process timed out or produced no report")
             raw = common.load_json(rp)
             checked, samples = hostrun.validate_report(raw, case, "element", name, directory)

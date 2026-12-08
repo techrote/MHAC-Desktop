@@ -141,6 +141,17 @@ def qualification_errors(result):
     return errors
 
 
+def read_phase_log(path, process):
+    need(isinstance(process, dict) and process.get("log") == str(path.resolve())
+         and process.get("timed_out") is False, "preset process log identity mismatch")
+    limit = 16 * 1024 * 1024
+    with path.open("rb") as stream:
+        data = stream.read(limit + 1)
+    need(len(data) <= limit, "diagnostic log exceeds bound")
+    need(process.get("log_sha256") == sha(data), "preset process log digest mismatch")
+    return data
+
+
 def report(root, host_receipt, output):
     host = json.loads(host_receipt.read_text(encoding="utf-8"))
     native = json.loads((output / "desktop-host-result.json").read_text(encoding="utf-8"))
@@ -151,8 +162,7 @@ def report(root, host_receipt, output):
     need(len(records) == 1 and records[0]["git_blob"] == HEADER_BLOB, "trace header identity mismatch")
     need(native["host_executable_sha256"] == host["executable_sha256"], "native host hash mismatch")
     path = output / "preset/save/process.log"
-    need(path.stat().st_size <= 16 * 1024 * 1024, "diagnostic log exceeds bound")
-    data = path.read_bytes()
+    data = read_phase_log(path, native.get("preset", {}).get("process"))
     result = parse(data.decode("utf-8", errors="replace"))
     errors = qualification_errors(result)
     if native.get("preset", {}).get("preset_pre_observation_callbacks") != 0:
@@ -195,7 +205,55 @@ def self_test():
                 good.replace("kind=valid result=1 refreshed=1", "kind=valid result=1 refreshed=0"),
                 good.replace("cache=0.3500000238", "cache=0.5")):
         assert qualification_errors(parse(bad)), "negative cache/refusal witness admitted"
-    print("Desktop preset cache/refusal parser fixtures PASS (not native evidence)")
+    # Bind the parser to the actual phase log, not a later substitute.
+    import contextlib
+    import io
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="mhac preset receipt ") as tmp:
+        root = Path(tmp)
+        output = root / "results"
+        path = output / "preset/save/process.log"
+        path.parent.mkdir(parents=True)
+        spec = root / SPEC
+        spec.parent.mkdir(parents=True)
+        spec.write_bytes(b"synthetic spec")
+        host_path = root / "host.json"
+        host = {"status": "PASS", "executable_sha256": "a" * 64,
+                "editor_trace_source": {"juce_commit": JUCE, "spec_sha256": sha(spec.read_bytes()),
+                    "files": [{"path": HEADER, "git_blob": HEADER_BLOB, "instrumented_sha256": "b" * 64}]}}
+        host_path.write_text(json.dumps(host), encoding="utf-8")
+        failed = good.replace("kind=valid result=1 refreshed=1", "kind=valid result=1 refreshed=0").encode()
+        passed = good.encode()
+        process = {"log": str(path.resolve()), "timed_out": False, "log_sha256": sha(failed)}
+        native = {"source_sha": "c" * 40, "module_sha256": "d" * 64,
+                  "host_executable_sha256": host["executable_sha256"],
+                  "preset": {"preset_pre_observation_callbacks": 0, "process": process}}
+        def check(data, expected):
+            path.write_bytes(data)
+            (output / "desktop-host-result.json").write_text(json.dumps(native), encoding="utf-8")
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    report(root, host_path, output)
+            except ValueError as exc:
+                need(str(exc) == expected, "unexpected fixture refusal: " + str(exc))
+            else:
+                need(expected is None, "invalid phase log accepted")
+        check(failed, "valid load or guarded cache refresh failed")
+        check(passed, "preset process log digest mismatch")
+        process["log_sha256"] = sha(passed)
+        check(passed, None)
+        process["log"] = str(root / "other.log")
+        check(passed, "preset process log identity mismatch")
+        process["log"] = str(path.resolve())
+        process["timed_out"] = True
+        check(passed, "preset process log identity mismatch")
+        process["timed_out"] = False
+        del process["log_sha256"]
+        check(passed, "preset process log digest mismatch")
+        process["log_sha256"] = sha(passed)
+        check(b"x" * (16 * 1024 * 1024 + 1), "diagnostic log exceeds bound")
+        check(passed, None)
+    print("Desktop preset cache/refusal parser and phase-log fixtures PASS (not native evidence)")
 
 
 if __name__ == "__main__":
