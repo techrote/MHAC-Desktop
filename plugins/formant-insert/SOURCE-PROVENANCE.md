@@ -27,3 +27,7 @@ On top of `2d7f4d004457b62ea9f046c6445773950fff2927`, add one direct SDK case at
 ### Stopped-flush audio oracle follow-up (Refs #1)
 
 On top of `b38aac385a703192c945c5e87d8a144bfb6bf40e`, address [Independent Host's scoped review](https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7483615250). Before the unchanged bitwise parity and dry-control comparisons, require finite samples and nonzero signal independently in each channel of both treated and fresh output. A standalone C++17 comparator mutation witness under GCC 14.2 and Clang 17 passed 13/13 observations each, including unilateral silence, a single terminal NaN or signed infinity, mismatch, unchanged dry and stale-control failures. This is predicate evidence only; actual SDK execution remains pending. No production or SDK pin change, no added case marker or separate campaign.
+
+### Build-time intake verification (Refs #1)
+
+On top of `9f60cbe5717e5cfcf0a1a940eabcbc87858b5328`, verify both generated headers against the existing pins and refuse source-root generated-header shadows. All existing precise producer/test targets depend on the always-run verification target, including incremental builds. No SDK, DSP, wrapper or class/parameter/state identity change. Local synthetic CMake fixture demonstrates prior false acceptance and corrected refusal; not a native VST3 build. Out-of-source builds required. No separate CI or promotion. Mergedown may adopt after independent scoped review.

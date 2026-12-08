@@ -20,7 +20,7 @@
   "historical_staged_cmake_blob": "f906fcc81c4213ac5144bc9c45459b4d7b574fd6",
   "generated_core_blob": "c61a8602730d108057bce0029527ead32ee1e03e",
   "files": {
-    "CMakeLists.txt": "79fb2eb87fa80e2f4722c4b411ef986da28d4d7d",
+    "CMakeLists.txt": "a3dd44fbe61d502bd702154b65c91e480358be94",
     "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
     "prepare.py": "e1f3aa2e84325df315fa008e4c351b69e01949f6",
     "automation.hpp": "4c1de4aee345abec3ca8db824da84c22b6331809",
@@ -34,7 +34,8 @@
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
     "source/formant_morph.cpp": "688968b965009896b377595ed3656be6b774ab20",
     "source/insert.hpp": "5e792a920036990072f269b9481c4930a790448b",
-    ".gitattributes": "fcadb2cf97913f58a2523f535336e725c6b59d1f"
+    ".gitattributes": "fcadb2cf97913f58a2523f535336e725c6b59d1f",
+    "verify_intake.py": "4e986a1a6e1dc171b756ef3e14486adf7798e840"
   },
   "desktop_derivative": {
     "base_commit": "92ecd4cebb96c5198afc6896a2a5b3c0267beb54",
@@ -63,6 +64,12 @@
       "base_commit": "b38aac385a703192c945c5e87d8a144bfb6bf40e",
       "previous_sdk_test_blob": "cd4d6f94377afe69c2ec0fa5feb5c9c05191aa70",
       "disposition": "HOLD: per-channel finite/nonzero treated and fresh output assertion; SDK execution pending"
+    },
+    "build_intake_followup": {
+      "base_commit": "9f60cbe5717e5cfcf0a1a940eabcbc87858b5328",
+      "previous_cmake_blob": "79fb2eb87fa80e2f4722c4b411ef986da28d4d7d",
+      "previous_verifier_blob": "f31dab5c2abe3249de8184276d9169a2f937b084",
+      "disposition": "HOLD: build-time intake verification; synthetic CMake mutation witness only; native combined qualification pending"
     }
   }
 }

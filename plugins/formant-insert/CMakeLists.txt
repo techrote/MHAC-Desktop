@@ -8,7 +8,11 @@ set(DONOR "${CMAKE_CURRENT_SOURCE_DIR}/source/formant_morph.cpp" CACHE FILEPATH 
 set(INSERT "${CMAKE_CURRENT_SOURCE_DIR}/source" CACHE PATH "Pinned insert source directory")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare.py" "${DONOR}" "${INSERT}/insert.hpp" "${CMAKE_CURRENT_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/verify_intake.py" "${CMAKE_CURRENT_BINARY_DIR}/formant_core.hpp" COMMAND_ERROR_IS_FATAL ANY)
+add_custom_target(formant_verify_intake
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/verify_intake.py" "${CMAKE_CURRENT_BINARY_DIR}/formant_core.hpp"
+  VERBATIM)
 function(precise target)
+  add_dependencies(${target} formant_verify_intake)
   if(MSVC)
     target_compile_options(${target} PRIVATE /fp:precise)
   else()

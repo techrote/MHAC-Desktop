@@ -361,7 +361,7 @@ def verify_research_inputs(root, allowed=()):
         "fixtures/effects/fi-w-a.json"))
     allowed = set(allowed)
     require(allowed <= {ADAPTER.as_posix(), TRACE_SPEC.as_posix()}, "unexpected raw input exception")
-    found = set()
+    found = {}
     for entry in git(root, "ls-tree", "-r", "-z", "HEAD", "--", *paths).split(b"\0"):
         if not entry:
             continue
@@ -374,9 +374,24 @@ def verify_research_inputs(root, allowed=()):
                 "nonordinary research input: " + rel)
         if rel not in allowed:
             require(blob(path.read_bytes()) == expected, "research raw input mismatch: " + rel)
-        found.add(rel)
-    require(allowed <= found and all(any(f == p or f.startswith(p + "/") for f in found)
+        found[rel] = (mode, expected)
+    require(allowed <= set(found) and all(any(f == p or f.startswith(p + "/") for f in found)
                                     for p in paths), "missing pinned research inputs")
+    indexed = {}
+    for entry in git(root, "ls-files", "--stage", "-z", "--", *paths).split(b"\0"):
+        if not entry:
+            continue
+        meta, name = entry.split(b"\t", 1)
+        mode, oid, stage = meta.decode("ascii").split()
+        rel = name.decode("utf-8")
+        require(stage == "0" and rel not in indexed, "unmerged research index: " + rel)
+        indexed[rel] = (mode, oid)
+    require(indexed == found, "research index differs from pinned tree")
+    require(not git(root, "diff", "--cached", "--name-only", "-z", "HEAD"),
+            "unexpected staged research modification")
+    if not allowed:
+        require(not git(root, "diff", "--name-only", "-z", "HEAD"),
+                "research checkout not pristine")
     for entry in git(root, "ls-files", "-v", "-z", "--", *paths).split(b"\0"):
         require(not entry or not (entry[:1].islower() or entry[:1] == b"S"),
                 "hidden research index flag: " + repr(entry))
@@ -399,6 +414,8 @@ def test_research_input_guard():
         for path in paths:
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_bytes(b"pinned\n")
+        outside = root / "outside.txt"
+        outside.write_bytes(b"pinned\n")
         g("add", ".")
         g("-c", "user.name=MHAC fixture", "-c", "user.email=fixture@example.invalid",
           "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
@@ -426,8 +443,26 @@ def test_research_input_guard():
         (root / ".git/info/exclude").write_text("**/orchestration/common/\n", encoding="utf-8")
         assert not g("diff", "--name-only", "HEAD") and not g("status", "--porcelain")
         refused()
+        g("add", "-f", shadow.relative_to(root).as_posix())
+        refused()  # Staged import shadow is no longer an untracked file.
+        g("reset", "-q", "HEAD", "--", shadow.relative_to(root).as_posix())
         shadow.unlink()
         shadow.parent.rmdir()
+        (root / helper).write_bytes(b"modified\n")
+        g("add", helper.as_posix())
+        (root / helper).write_bytes(b"pinned\n")
+        refused()  # Raw worktree matches HEAD but staged bytes differ.
+        g("reset", "-q", "HEAD", "--", helper.as_posix())
+        g("rm", "--cached", "-q", helper.as_posix())
+        refused()
+        g("reset", "-q", "HEAD", "--", helper.as_posix())
+        outside.write_bytes(b"modified\n")
+        refused()
+        g("add", "outside.txt")
+        outside.write_bytes(b"pinned\n")
+        refused()
+        g("reset", "-q", "HEAD", "--", "outside.txt")
+        assert verify_research_inputs(root) == len(paths)
         (root / helper).write_bytes(b"pinned\r\n")
         refused()
         (root / helper).write_bytes(b"pinned\n")
@@ -435,8 +470,12 @@ def test_research_input_guard():
             (root / path).write_bytes(b"transformed\n")
         refused()
         assert verify_research_inputs(root, (ADAPTER.as_posix(), TRACE_SPEC.as_posix())) == len(paths)
+        g("add", ADAPTER.as_posix())
+        refused((ADAPTER.as_posix(), TRACE_SPEC.as_posix()))
+        g("reset", "-q", "HEAD", "--", ADAPTER.as_posix())
+        assert verify_research_inputs(root, (ADAPTER.as_posix(), TRACE_SPEC.as_posix())) == len(paths)
         refused((helper.as_posix(),))
-        print("Research raw host input guard: 9/9 expected outcomes (synthetic Git fixture)")
+        print("Research raw host input guard: all expected outcomes (synthetic Git fixture)")
 
 
 def verify_research(root, prepare=False):
