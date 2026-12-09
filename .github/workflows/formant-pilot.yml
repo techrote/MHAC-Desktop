@@ -164,5 +164,38 @@ jobs:
         run: |
           python tools/desktop_preset_observation.py report --research research-intake \
             --host-receipt "$RUNNER_TEMP/desktop-host-build.json" --output "$RUNNER_TEMP/desktop-host-results"
+      - name: Observe configured host and producer build tools (diagnostic only)
+        if: always()
+        continue-on-error: true
+        run: |
+          python - "$RUNNER_TEMP" <<'PY'
+          import json
+          import pathlib
+          import sys
+          
+          keys = ('CMAKE_COMMAND', 'CMAKE_CTEST_COMMAND', 'CMAKE_MAKE_PROGRAM',
+                  'CMAKE_GENERATOR', 'CMAKE_GENERATOR_PLATFORM', 'Python3_EXECUTABLE')
+          root = pathlib.Path(sys.argv[1])
+          for label, relative in (('host', 'desktop-element/build/CMakeCache.txt'),
+                                  ('producer', 'formant-pilot-build/CMakeCache.txt')):
+              path = root / relative
+              try:
+                  lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+                  values = {}
+                  for line in lines:
+                      name, sep, remainder = line.partition(':')
+                      if sep and name in keys and '=' in remainder:
+                          values[name] = remainder.split('=', 1)[1]
+                  print('BUILD_CACHE_OBSERVATION', label, json.dumps(values, sort_keys=True), flush=True)
+              except OSError as exc:
+                  print('BUILD_CACHE_OBSERVATION', label, 'NOT AVAILABLE:', type(exc).__name__, flush=True)
+          try:
+              receipt = json.loads((root / 'desktop-host-build.json').read_text(encoding='utf-8'))
+              tools = receipt.get('toolchain', {}) if isinstance(receipt, dict) else {}
+              versions = {k: tools[k] for k in ('cmake', 'ninja') if isinstance(tools, dict) and isinstance(tools.get(k), str)}
+              print('HOST_TOOL_VERSION_OBSERVATION', json.dumps(versions, sort_keys=True), flush=True)
+          except (OSError, ValueError) as exc:
+              print('HOST_TOOL_VERSION_OBSERVATION NOT AVAILABLE:', type(exc).__name__, flush=True)
+          PY
       # No binary, audio, preset, raw project, cache, or evidence archive upload.
       # Independent adjudication and private owner package custody remain separate gates.
