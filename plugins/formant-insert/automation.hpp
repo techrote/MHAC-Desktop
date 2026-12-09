@@ -85,7 +85,16 @@ public:
     // Zero-frame parameter flush accepts offset zero only. Unknown/duplicate queues reject transactionally.
     bool process(const float* l,const float* r,float* ol,float* or_,std::int32_t frames,
                  const Queue* q,unsigned nq,Meter& meter,AutomationMode mode=AutomationMode::Step) noexcept {
-        if(!prepared_||frames<0||nq>count||(nq&&!q)||(frames&&(!l||!r||!ol||!or_||ol==or_))) return false;
+        return processBuses(l,r,ol,or_,frames,q,nq,meter,true,true,mode);
+    }
+    // Candidate policy: inactive input is silence, inactive output is discarded.
+    // Keep parameter/DSP progression without touching inactive host buffers.
+    // Inactive output meters report zero (no delivered output).
+    bool processBuses(const float* l,const float* r,float* ol,float* or_,std::int32_t frames,
+                      const Queue* q,unsigned nq,Meter& meter,bool inputActive,bool outputActive,
+                      AutomationMode mode=AutomationMode::Step) noexcept {
+        if(!prepared_||frames<0||nq>count||(nq&&!q)||
+           (frames&&((inputActive&&(!l||!r))||(outputActive&&(!ol||!or_||ol==or_))))) return false;
         unsigned seen=0;
         for(unsigned k=0;k<nq;++k) {
             if(q[k].id>=count || (seen&(1u<<q[k].id)) || q[k].size<0 || q[k].size>4096 || (q[k].size&&!q[k].points)) return false;
@@ -112,7 +121,8 @@ public:
         if(!frames) apply(0);
         for(std::int32_t i=0;i<frames;++i) {
             apply(i);
-            auto y=insert_.tick({l[i],r[i]},{values_[0]==0,values_[1],values_[2],1+3*values_[3]});
+            auto y=insert_.tick({inputActive?l[i]:0.f,inputActive?r[i]:0.f},{values_[0]==0,values_[1],values_[2],1+3*values_[3]});
+            if(!outputActive) continue;
             ol[i]=y[0]; or_[i]=y[1];
             for(float x:y) if(std::isfinite(x)) {
                 const float a=std::abs(x); m.peak=std::max(m.peak,a);

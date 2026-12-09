@@ -387,6 +387,12 @@ class NativeCTestReceiptTest(unittest.TestCase):
         for rate in ("1234.57", "12345.7", "48000", "384000", "1.23457e+06"):
             lines.append("PASS actual SDK IParameterChanges / Effect::process rate " + rate
                          + " fractional offsets 31/1024/2047, zero-frame, malformed refusal")
+        for rate in (44100, 48000, 96000, 192000):
+            for ia, oa, form in ((0,0,0),(0,0,1),(0,0,2),(0,1,0),(0,1,1),(0,1,2),
+                                 (1,0,0),(1,0,1),(1,0,2),(1,1,0)):
+                lines.append(f"PASS SDK inactive bus lifecycle rate {rate} input {ia} output {oa} form {form} / six active refusals")
+        self.assertEqual(len(lines), 73)
+        self.assertEqual(len(set(lines)), 73)
         good = "\n".join(lines) + "\n"
         suite = ET.Element("testsuite")
         case = ET.SubElement(suite, "testcase", name="formant_sdk_ingress")
@@ -402,7 +408,12 @@ class NativeCTestReceiptTest(unittest.TestCase):
                          good.replace("refusal 8", "refusal 9"),
                          good.replace("rate 48000 ", "rate 44100 "), "",
                          good + "\n[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]",
-                         good.replace("negative control", "wrong control")):
+                         good.replace("negative control", "wrong control"),
+                         "\n".join(lines[:33]),
+                         "\n".join(lines[:33] + [lines[34], lines[33]] + lines[35:]),
+                         "\n".join(lines[:-1] + [lines[-1].replace("form 0", "form 1")]),
+                         "\n".join(lines[:-1] + [lines[-2]]),
+                         good.replace("six active refusals", "five active refusals", 1)):
                 out.text = text
                 ET.ElementTree(suite).write(p, encoding="utf-8")
                 with self.assertRaisesRegex(SystemExit, "Incomplete or unexpected direct SDK"):

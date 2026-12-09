@@ -68,9 +68,21 @@ public:
     tresult PLUGIN_API process(ProcessData& d) override {
         if(d.symbolicSampleSize!=kSample32||d.numSamples<0||d.numSamples>maxFrames_)return kResultFalse;
         float *l=nullptr,*r=nullptr,*ol=nullptr,*or_=nullptr;
+        bool ia=true,oa=true;
         if(d.numSamples){
-            if(!running_.load()||d.numInputs!=1||d.numOutputs!=1||!d.inputs||!d.outputs||d.inputs[0].numChannels!=2||d.outputs[0].numChannels!=2||!d.inputs[0].channelBuffers32||!d.outputs[0].channelBuffers32)return kResultFalse;
-            l=d.inputs[0].channelBuffers32[0];r=d.inputs[0].channelBuffers32[1];ol=d.outputs[0].channelBuffers32[0];or_=d.outputs[0].channelBuffers32[1];
+            if(!running_.load())return kResultFalse;
+            // SDK lifecycle serializes bus activation with processing. Missing
+            // bus objects are not equivalent to inactive initialized buses.
+            const auto* in=getAudioInput(0);const auto* out=getAudioOutput(0);
+            if(!in||!out)return kResultFalse;
+            ia=in->isActive()!=0;oa=out->isActive()!=0;
+            const auto shape=[](int32 n,const AudioBusBuffers* b,bool active){
+                if(n==0)return !active;
+                return n==1&&b&&b[0].numChannels==2&&b[0].channelBuffers32;
+            };
+            if(!shape(d.numInputs,d.inputs,ia)||!shape(d.numOutputs,d.outputs,oa))return kResultFalse;
+            if(ia){l=d.inputs[0].channelBuffers32[0];r=d.inputs[0].channelBuffers32[1];if(!l||!r)return kResultFalse;}
+            if(oa){ol=d.outputs[0].channelBuffers32[0];or_=d.outputs[0].channelBuffers32[1];if(!ol||!or_||ol==or_)return kResultFalse;}
         }
         std::array<Queue,count> qs{};unsigned nq=0;
         if(auto* changes=d.inputParameterChanges){const int32 n=changes->getParameterCount();if(n<0||n>int32(count))return kResultFalse;
@@ -82,10 +94,11 @@ public:
                 }
                 qs[nq]={unsigned(id-first),points_[nq].data(),m};++nq;}}
         if(!state_.apply(core_,!running_.load()))return kResultFalse;
-        Meter m{};if(!core_.process(l,r,ol,or_,d.numSamples,qs.data(),nq,m,AutomationMode::HostLinear))return kResultFalse;
+        Meter m{};if(!core_.processBuses(l,r,ol,or_,d.numSamples,qs.data(),nq,m,ia,oa,AutomationMode::HostLinear))return kResultFalse;
         publish();
-        if(d.numSamples){d.outputs[0].silenceFlags=0;
-            for(unsigned c=0;c<2;++c){bool silent=true;const auto* p=d.outputs[0].channelBuffers32[c];for(int32 i=0;i<d.numSamples;++i)if(p[i]!=0){silent=false;break;}if(silent)d.outputs[0].silenceFlags|=uint64(1)<<c;}
+        if(d.numSamples){
+            if(oa){d.outputs[0].silenceFlags=0;
+                for(unsigned c=0;c<2;++c){bool silent=true;const auto* p=d.outputs[0].channelBuffers32[c];for(int32 i=0;i<d.numSamples;++i)if(p[i]!=0){silent=false;break;}if(silent)d.outputs[0].silenceFlags|=uint64(1)<<c;}}
             if(auto* out=d.outputParameterChanges){int32 index=0,point=0;
                 if(auto* q=out->addParameterData(peakID,index))q->addPoint(d.numSamples-1,std::min(1.,double(m.peak)),point);
                 if(auto* q=out->addParameterData(railID,index))q->addPoint(d.numSamples-1,double(m.rails)/(2.*d.numSamples),point);}}
@@ -149,8 +162,6 @@ void lifecycleRecovery(){
             REQUIRE(e->initialize(&host)==kResultOk);
             SpeakerArrangement in=SpeakerArr::kStereo,out=SpeakerArr::kStereo;
             REQUIRE(e->setBusArrangements(&in,1,&out,1)==kResultOk);
-            REQUIRE(e->activateBus(kAudio,kInput,0,true)==kResultOk);
-            REQUIRE(e->activateBus(kAudio,kOutput,0,true)==kResultOk);
         }
         ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample32;
         setup.maxSamplesPerBlock=64;setup.sampleRate=44100.;
@@ -186,6 +197,8 @@ void lifecycleRecovery(){
         x={}; // Restore identical initial buffers for the normal twin sequence.
         REQUIRE(a->setupProcessing(setup)==kResultOk&&b->setupProcessing(setup)==kResultOk);
         for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->activateBus(kAudio,kInput,0,true)==kResultOk);
+            REQUIRE(e->activateBus(kAudio,kOutput,0,true)==kResultOk);
             REQUIRE(e->setActive(true)==kResultOk);
             REQUIRE(e->setProcessing(true)==kResultOk);
         }
@@ -270,9 +283,9 @@ void stoppedAllParameterFlush(){
         REQUIRE(e->initialize(&host)==kResultOk);
         SpeakerArrangement in=SpeakerArr::kStereo,out=SpeakerArr::kStereo;
         REQUIRE(e->setBusArrangements(&in,1,&out,1)==kResultOk);
+        REQUIRE(e->setupProcessing(setup)==kResultOk);
         REQUIRE(e->activateBus(kAudio,kInput,0,true)==kResultOk);
         REQUIRE(e->activateBus(kAudio,kOutput,0,true)==kResultOk);
-        REQUIRE(e->setupProcessing(setup)==kResultOk);
     }
     Stereo in{},x{},y{},z{};
     for(int i=0;i<N;++i){in[0][i]=float(.4*std::sin(.13*i));in[1][i]=float(.3*std::cos(.03*i));}
@@ -338,13 +351,92 @@ void stoppedAllParameterFlush(){
     std::cout<<"PASS SDK direct stopped all-four flush / exact FM01 / fresh restore / negative control (adverse diagnostic)\n";
 }
 
+// Direct SDK test: native execution required; not DAW acceptance.
+void inactiveBusLifecycle(){
+    constexpr int frames=256;
+    HostApplication host;
+    for(double rate:{44100.,48000.,96000.,192000.})
+    for(bool ia:{false,true})for(bool oa:{false,true})for(int form=0;form<3;++form){
+        if(ia&&oa&&form!=0)continue;
+        auto e=std::make_unique<Effect>();
+        REQUIRE(e->initialize(&host)==kResultOk);
+        SpeakerArrangement in=SpeakerArr::kStereo,out=SpeakerArr::kStereo;
+        REQUIRE(e->setBusArrangements(&in,1,&out,1)==kResultOk);
+        ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample32;
+        setup.maxSamplesPerBlock=frames;setup.sampleRate=rate;
+        REQUIRE(e->setupProcessing(setup)==kResultOk);
+        REQUIRE(e->activateBus(kAudio,kInput,0,ia)==kResultOk);
+        REQUIRE(e->activateBus(kAudio,kOutput,0,oa)==kResultOk);
+        REQUIRE(e->setActive(true)==kResultOk&&e->setProcessing(true)==kResultOk);
+        Stereo signal{},zero{},actual{},expected{};
+        for(int i=0;i<frames;++i){signal[0][i]=float(.4*std::sin(.13*i));signal[1][i]=float(.3*std::cos(.03*i));}
+        actual[0].fill(.125f);actual[1].fill(-.25f);expected=actual;
+        const auto canary=actual,original=signal;
+        ParameterChanges params(4),meters(2);point(params,0,0.);
+        int32 ix=0;auto* morph=params.addParameterData(first+1,ix);REQUIRE(morph);
+        REQUIRE(morph->addPoint(frames-1,.9,ix)==kResultTrue);
+        float* ib[]={ia||form==1?signal[0].data():nullptr,ia||form==1?signal[1].data():nullptr};
+        float* ob[]={oa||form==1?actual[0].data():nullptr,oa||form==1?actual[1].data():nullptr};
+        AudioBusBuffers i{},o{};i.numChannels=o.numChannels=2;i.channelBuffers32=ib;o.channelBuffers32=ob;
+        o.silenceFlags=3;
+        ProcessData d{};d.processMode=kRealtime;d.symbolicSampleSize=kSample32;d.numSamples=frames;
+        d.numInputs=ia||form!=2?1:0;d.numOutputs=oa||form!=2?1:0;
+        d.inputs=d.numInputs?&i:nullptr;d.outputs=d.numOutputs?&o:nullptr;
+        d.inputParameterChanges=&params;d.outputParameterChanges=&meters;
+        Processor oracle;REQUIRE(oracle.prepare(rate));
+        Point bp{0,0.},mp{frames-1,.9};Queue qs[]={{0,&bp,1},{1,&mp,1}};Meter m{};
+        REQUIRE(oracle.process(ia?signal[0].data():zero[0].data(),ia?signal[1].data():zero[1].data(),expected[0].data(),expected[1].data(),frames,qs,2,m,AutomationMode::HostLinear));
+        REQUIRE(e->process(d)==kResultOk);
+        const auto saved=snapshot(*e);
+        REQUIRE(saved==oracle.values()&&signal==original);
+        REQUIRE(oa?actual==expected:(actual==canary&&o.silenceFlags==3));
+        if(oa){uint64 flags=0;for(unsigned c=0;c<2;++c){bool silent=true;for(int k=0;k<frames;++k)if(actual[c][k]!=0.f)silent=false;if(silent)flags|=uint64(1)<<c;}REQUIRE(o.silenceFlags==flags);}
+        REQUIRE(meters.getParameterCount()==2);bool peak=false,rail=false;
+        for(int32 k=0;k<2;++k){auto* q=meters.getParameterData(k);int32 offset=-1;double v=-1.;REQUIRE(q&&q->getPointCount()==1&&q->getPoint(0,offset,v)==kResultTrue&&offset==frames-1);
+            if(q->getParameterId()==peakID){peak=true;REQUIRE(v==(oa?std::min(1.,double(m.peak)):0.));}
+            else if(q->getParameterId()==railID){rail=true;REQUIRE(v==(oa?double(m.rails)/(2.*frames):0.));}
+            else REQUIRE(false);
+        }
+        REQUIRE(peak&&rail);
+        REQUIRE(e->setProcessing(false)==kResultOk&&e->setActive(false)==kResultOk);
+        REQUIRE(e->activateBus(kAudio,kInput,0,true)==kResultOk&&e->activateBus(kAudio,kOutput,0,true)==kResultOk);
+        REQUIRE(e->setActive(true)==kResultOk&&e->setProcessing(true)==kResultOk);
+        Processor reset;REQUIRE(reset.prepare(rate)&&reset.restore(encode(saved)));
+        actual={};expected={};ParameterChanges empty(1);
+        REQUIRE(reset.process(signal[0].data(),signal[1].data(),expected[0].data(),expected[1].data(),frames,nullptr,0,m));
+        REQUIRE(block(*e,signal,actual,empty,frames)==kResultOk&&actual==expected);
+        const auto old=actual;const auto stable=snapshot(*e);
+        d.inputParameterChanges=&empty;d.outputParameterChanges=nullptr;
+        d.numInputs=d.numOutputs=1;d.inputs=&i;d.outputs=&o;
+        ib[0]=signal[0].data();ib[1]=signal[1].data();ob[0]=actual[0].data();ob[1]=actual[1].data();
+        const auto refusal=[&](){REQUIRE(e->process(d)==kResultFalse&&actual==old&&snapshot(*e)==stable);};
+        ib[0]=nullptr;refusal();ib[0]=signal[0].data();
+        ob[0]=nullptr;refusal();ob[0]=actual[0].data();
+        d.numInputs=0;d.inputs=nullptr;refusal();d.numInputs=1;d.inputs=&i;
+        d.numOutputs=0;d.outputs=nullptr;refusal();d.numOutputs=1;d.outputs=&o;
+        i.channelBuffers32=nullptr;refusal();i.channelBuffers32=ib;
+        o.channelBuffers32=nullptr;refusal();o.channelBuffers32=ob;
+        REQUIRE(e->setProcessing(false)==kResultOk&&e->setActive(false)==kResultOk);
+        REQUIRE(e->terminate()==kResultOk);
+        std::cout<<"PASS SDK inactive bus lifecycle rate "<<rate<<" input "<<ia<<" output "<<oa<<" form "<<form<<" / six active refusals\n";
+    }
+}
 int main(){
     lifecycleRecovery();
     stoppedAllParameterFlush();
+    HostApplication host;
     for(double rate:{1234.568,12345.678,48000.,384000.,1234567.8}){
         auto a=std::make_unique<Effect>(),b=std::make_unique<Effect>();
         ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample32;setup.maxSamplesPerBlock=N;setup.sampleRate=rate;
-        REQUIRE(a->setupProcessing(setup)==kResultOk&&b->setupProcessing(setup)==kResultOk);
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->initialize(&host)==kResultOk);
+            SpeakerArrangement in=SpeakerArr::kStereo,out=SpeakerArr::kStereo;
+            REQUIRE(e->setBusArrangements(&in,1,&out,1)==kResultOk);
+            REQUIRE(e->setupProcessing(setup)==kResultOk);
+            REQUIRE(e->activateBus(kAudio,kInput,0,true)==kResultOk);
+            REQUIRE(e->activateBus(kAudio,kOutput,0,true)==kResultOk);
+            REQUIRE(e->setActive(true)==kResultOk);
+        }
         REQUIRE(a->getTailSamples()==uint32(std::ceil(rate)));
         REQUIRE(a->setProcessing(true)==kResultOk&&b->setProcessing(true)==kResultOk);
         Stereo in{},x{},y{};for(int i=0;i<N;++i){in[0][i]=float(.4*std::sin(.13*i));in[1][i]=float(.3*std::cos(.03*i));}
@@ -359,6 +451,12 @@ int main(){
         f.clearQueue();point(f,N,.25);REQUIRE(block(*a,in,x,f,N)==kResultFalse&&snapshot(*a)==stable&&x==old);
         REQUIRE(a->setProcessing(false)==kResultOk);
         f.clearQueue();point(f,0,.25);REQUIRE(block(*a,in,x,f,0)==kResultOk&&snapshot(*a)[0]==0.);
+        REQUIRE(b->setProcessing(false)==kResultOk);
+        for(auto* e:{a.get(),b.get()}){
+            REQUIRE(e->setActive(false)==kResultOk);
+            REQUIRE(e->terminate()==kResultOk);
+        }
         std::cout<<"PASS actual SDK IParameterChanges / Effect::process rate "<<rate<<" fractional offsets 31/1024/2047, zero-frame, malformed refusal\n";
     }
+    inactiveBusLifecycle();
 }

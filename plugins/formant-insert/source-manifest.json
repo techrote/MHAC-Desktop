@@ -23,12 +23,12 @@
     "CMakeLists.txt": "20c6d0064612e26e40f269883c187f52290b1c38",
     "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
     "prepare.py": "45c1537022a1783eac0c9a0a84a208a70fb2dd4c",
-    "automation.hpp": "4c1de4aee345abec3ca8db824da84c22b6331809",
-    "vst3.cpp": "460f9806715ca9f09ccc432fd2af499072f34b8a",
+    "automation.hpp": "eb4a927e543620277e735581614e0655d25677ee",
+    "vst3.cpp": "3007f478e7399f053ae13dcc067b86bbc303b00b",
     "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
-    "sdk_ingress_test.cpp": "9925cd529e46ed54d7477bbe6ba0052f25940e68",
+    "sdk_ingress_test.cpp": "eb35085b793f6f77fc4f987d4e0c456d14a4c515",
     "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
     "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5",
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
@@ -81,6 +81,15 @@
       "base_commit": "a16c04fd29db0318147e97dba09aad0eb8638105",
       "previous_prepare_blob": "e1f3aa2e84325df315fa008e4c351b69e01949f6",
       "disposition": "HOLD: preflight both generated destinations before mutation; authenticated Linux generator witness, Windows filesystem and combined native qualification pending"
+    },
+    "inactive_bus_followup": {
+      "base_commit": "9d34dc59e4ba0224e1ab499286f644e34b476ce8",
+      "previous_file_blobs": {
+        "automation.hpp": "4c1de4aee345abec3ca8db824da84c22b6331809",
+        "vst3.cpp": "460f9806715ca9f09ccc432fd2af499072f34b8a",
+        "sdk_ingress_test.cpp": "9925cd529e46ed54d7477bbe6ba0052f25940e68"
+      },
+      "disposition": "HOLD: exact prior native core witness; activation-aware wrapper and lifecycle fixture source only, native SDK compile/execute and independent review pending"
     }
   }
 }

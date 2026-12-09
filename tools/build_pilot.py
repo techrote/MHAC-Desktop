@@ -134,7 +134,7 @@ def native_test_receipt(path, required):
 
 
 def sdk_case_receipt(path):
-    """Require the reviewed direct SDK fixture's full 33-case output."""
+    """Require the reviewed direct SDK fixture's full 73-case output."""
     suite = ET.parse(path).getroot()
     cases = [c for c in suite.findall("testcase") if c.get("name") == "formant_sdk_ingress"]
     if len(cases) != 1:
@@ -148,6 +148,11 @@ def sdk_case_receipt(path):
     expected.extend("PASS actual SDK IParameterChanges / Effect::process rate " + rate
                     + " fractional offsets 31/1024/2047, zero-frame, malformed refusal"
                     for rate in ("1234.57", "12345.7", "48000", "384000", "1.23457e+06"))
+    # Exact Foundry donor 90ed9cd12c8c: lifecycle activation matrix in source order.
+    expected.extend(f"PASS SDK inactive bus lifecycle rate {rate} input {ia} output {oa} form {form} / six active refusals"
+                    for rate in (44100, 48000, 96000, 192000)
+                    for ia in (0, 1) for oa in (0, 1) for form in range(3)
+                    if not (ia and oa and form != 0))
     # MSVC and libstdc++ may use different exponent zero padding.
     observed = [re.sub(r"e\+0+6(?= )", "e+06", line) for line in output.splitlines()
                 if line.startswith("PASS ")]
@@ -238,7 +243,7 @@ def main():
         "--output-junit", receipt, "--test-output-size-passed", "16384", "--verbose")
     native_test_receipt(receipt, required)
     sdk_case_receipt(receipt)
-    print("Native CTest receipt: 4/4 executed and passed; 33/33 direct SDK case markers", flush=True)
+    print("Native CTest receipt: 4/4 executed and passed; 73/73 direct SDK case markers", flush=True)
     arch = "x86_64-win" if win else "x86_64-linux"
     module = "MHACFormantInsert.vst3" if win else "MHACFormantInsert.so"
     bundles = [p for p in build.rglob("MHACFormantInsert.vst3") if p.is_dir() and (p/"Contents"/arch/module).is_file()]
