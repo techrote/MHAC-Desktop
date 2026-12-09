@@ -170,19 +170,41 @@ def dependency_receipt(isolated, module_sha, *, win):
         raise SystemExit("Extracted module changed during dependency inspection")
 
 
+def output_paths(root, sdk, build, handoff):
+    """Reject output paths that would contaminate pinned inputs or each other."""
+    root, sdk = root.resolve(), sdk.resolve()
+    outputs = []
+    for label, raw in (("build", build), ("handoff", handoff)):
+        if raw is None:
+            continue
+        path = raw.resolve()
+        if raw.is_symlink() or path.exists():
+            raise SystemExit("Use a new " + label + " directory")
+        if any(path.is_relative_to(p) for p in (root, sdk)):
+            raise SystemExit("Output must be outside pinned checkouts: " + label)
+        for parent in path.parents:
+            if parent.exists():
+                if not parent.is_dir():
+                    raise SystemExit("Output parent is not a directory: " + label)
+                break
+        if any(path.is_relative_to(p) or p.is_relative_to(path) for p in outputs):
+            raise SystemExit("Build and handoff directories must be disjoint")
+        outputs.append(path)
+    return outputs[0], outputs[1] if handoff is not None else None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sdk", required=True, type=pathlib.Path)
     ap.add_argument("--build", required=True, type=pathlib.Path)
     ap.add_argument('--handoff', type=pathlib.Path, help='Fresh same-job QA custody directory; no upload')
     a = ap.parse_args()
-    sdk, build = a.sdk.resolve(), a.build.resolve()
+    sdk = a.sdk.resolve()
+    build, handoff = output_paths(ROOT, sdk, a.build, a.handoff)
     source = ROOT / "plugins/formant-insert"
     for p in ("CMakeLists.txt", "source/formant_morph.cpp", "source/insert.hpp", "SOURCE-PROVENANCE.md", "RIGHTS-AND-NOTICES.md"):
         if not (source / p).is_file():
             raise SystemExit("HOLD: missing Foundry intake file " + p)
-    if build.exists():
-        raise SystemExit("Use a new build directory")
     source_sha = run("git", "-C", ROOT, "rev-parse", "HEAD", capture=True)
     verify_desktop_inputs(ROOT, source_sha)
     pin(sdk, CAT["sdk"]["root"], recurse=True)
@@ -234,8 +256,8 @@ def main():
         if p.is_file():
             print("bundle sha256", hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(bundles[0]))
     verify_desktop_inputs(ROOT, source_sha)
-    if a.handoff is not None:
-        isolated = load_stage(ROOT)(bundles[0], a.handoff.resolve(), source_sha, module_sha,
+    if handoff is not None:
+        isolated = load_stage(ROOT)(bundles[0], handoff, source_sha, module_sha,
                          (source / "SDK-LOCK.txt").read_bytes(), (sdk / "LICENSE.txt").read_bytes(),
                          (source / "RIGHTS-AND-NOTICES.md").read_bytes())
         validate(isolated.parents[2])

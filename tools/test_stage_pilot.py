@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 from stage_pilot import BUNDLE, MODULES, digest, stage
-from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin, native_test_receipt, verify_sdk_metadata, sdk_case_receipt
+from build_pilot import verify_desktop_inputs, load_stage, validator_summary, pin, native_test_receipt, verify_sdk_metadata, sdk_case_receipt, output_paths
 
 
 class StageTest(unittest.TestCase):
@@ -121,6 +121,40 @@ class StageTest(unittest.TestCase):
         (b / 'link').symlink_to(b / 'Contents', target_is_directory=True)
         with self.assertRaisesRegex(ValueError, 'Nonordinary'):
             self.invoke(b, 'linux')
+
+
+class OutputPathTest(unittest.TestCase):
+    def test_fresh_disjoint_output_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp).resolve()
+            root, sdk = base / 'desktop', base / 'sdk'
+            root.mkdir()
+            sdk.mkdir()
+            build, handoff = base / 'build', base / 'qa'
+            self.assertEqual(output_paths(root, sdk, build, handoff), (build, handoff))
+            self.assertEqual(output_paths(root, sdk, build, None), (build, None))
+            occupied = base / 'occupied'
+            occupied.mkdir()
+            file = base / 'file'
+            file.write_bytes(b'preserve')
+            for b, h, message in (
+                (root / 'build', handoff, 'outside pinned'),
+                (build, root / 'qa', 'outside pinned'),
+                (sdk / 'build', handoff, 'outside pinned'),
+                (build, sdk / 'qa', 'outside pinned'),
+                (occupied, handoff, 'new build'),
+                (build, occupied, 'new handoff'),
+                (build, build, 'disjoint'),
+                (build, build / 'qa', 'disjoint'),
+                (handoff / 'build', handoff, 'disjoint'),
+                (file / 'build', handoff, 'parent is not a directory'),
+                (build, file / 'qa', 'parent is not a directory'),
+            ):
+                with self.subTest(build=b, handoff=h):
+                    with self.assertRaisesRegex(SystemExit, message):
+                        output_paths(root, sdk, b, h)
+            self.assertEqual(file.read_bytes(), b'preserve')
+            self.assertEqual(set(base.iterdir()), {root, sdk, occupied, file})
 
 
 class DesktopInputTest(unittest.TestCase):
