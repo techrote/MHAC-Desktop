@@ -57,6 +57,7 @@ jobs:
           python -m unittest discover -s tools -p test_stage_pilot.py -v
           python tools/desktop_host_qa.py --self-test
           python tools/desktop_preset_observation.py self-test
+          python -B plugins/formant-insert/prepare_test.py
       - name: Read-only pinned research host infrastructure
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
