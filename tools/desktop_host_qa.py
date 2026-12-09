@@ -13,6 +13,7 @@ import json
 import math
 import pathlib
 import re
+import stat
 import struct
 import subprocess
 import sys
@@ -494,10 +495,12 @@ def test_prepare_order(root, helper):
         def refused():
             before = adapter.read_bytes()
             canary = outside.read_bytes()
+            helper_before = (root / helper).read_bytes()
             try:
                 verify_research(root, prepare=True)
             except ValueError:
                 assert adapter.read_bytes() == before and outside.read_bytes() == canary
+                assert (root / helper).read_bytes() == helper_before
                 return
             raise AssertionError("nonpristine research preparation admitted")
         (root / helper).write_bytes(b"dirty\n")
@@ -520,12 +523,33 @@ def test_prepare_order(root, helper):
             refused()
             assert adapter.is_symlink()
             adapter.unlink()
+        for target in (outside, root / helper):
+            adapter.hardlink_to(target)
+            assert adapter.samefile(target) and adapter.stat().st_nlink >= 2
+            assert verify_research_inputs(root) > 0  # Git bytes and mode remain pristine.
+            refused()
+            assert adapter.samefile(target) and target.read_bytes() == pinned
+            adapter.unlink()
         adapter.write_bytes(pinned)
         assert verify_research(root, prepare=True) == digest(transformed)
         assert adapter.read_bytes() == transformed
         refused()  # Repeated preparation must preserve the already transformed bytes.
         adapter.write_bytes(pinned)
-    print("Research preparation mutation-order controls PASS (synthetic Git fixture)")
+    print("Research preparation mutation-order and hardlink controls PASS (synthetic Git fixture)")
+
+
+def verify_adapter_destination(root, path):
+    """Reject pre-existing aliases before mutating the pinned adapter."""
+    for entry in (path, *path.parents):
+        if entry == root:
+            break
+        info = entry.lstat()
+        require(not stat.S_ISLNK(info.st_mode) and not (
+            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT),
+            "linked or reparse adapter destination: " + str(entry))
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+            "adapter destination must be an ordinary singly linked file")
 
 
 def verify_research(root, prepare=False):
@@ -538,6 +562,7 @@ def verify_research(root, prepare=False):
     verify_trace_spec(original_spec, (root / TRACE_SPEC).read_bytes(), prepare)
     path = root / ADAPTER
     if prepare:
+        verify_adapter_destination(root, path)
         require(path.read_bytes() == original, "adapter worktree not clean before preparation")
         path.write_bytes(expected)
     require(path.read_bytes() == expected, "local observation extension differs from exact prepared bytes")
