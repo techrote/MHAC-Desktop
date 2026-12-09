@@ -224,6 +224,8 @@ def main():
     win = sys.platform == "win32"
     generator = ["-G", "Visual Studio 17 2022", "-A", "x64"] if win else ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"]
     run("cmake", "-S", source, "-B", build, *generator,
+        # Keep the CMake generator/verification interpreter identical to this driver.
+        "-DPython3_EXECUTABLE:FILEPATH=" + sys.executable,
         "-DMHAC_BUILD_VST3=ON", "-DMHAC_VST3_SDK=" + str(sdk),
         "-Dpublic_sdk_SOURCE_DIR:PATH=" + str(sdk / "public.sdk"),
         "-DDONOR=" + str(source / "source/formant_morph.cpp"),
