@@ -1,26 +1,57 @@
 import hashlib
 from pathlib import Path
+import stat
 import sys
+
+
+def blob(data):
+    return hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
+
 
 def verified(path, expected):
     b = Path(path).read_bytes()
-    if hashlib.sha1(b'blob ' + str(len(b)).encode() + b'\0' + b).hexdigest() != expected:
+    if blob(b) != expected:
         raise SystemExit('donor blob mismatch: ' + path)
     return b
+
+
+def check_destination(path, inputs):
+    # A reused build directory must not write through links or nonregular
+    # entries into a donor, checkout or external file. Check both outputs
+    # before modifying either. This is not a concurrent-writer guarantee.
+    if path.resolve() in inputs:
+        raise SystemExit('generated header aliases donor: ' + str(path))
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
+        return
+    if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or
+            getattr(st, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise SystemExit('unsafe generated header destination: ' + str(path))
+
 
 source = verified(sys.argv[1], '688968b965009896b377595ed3656be6b774ab20')
 insert = verified(sys.argv[2], '5e792a920036990072f269b9481c4930a790448b')
 out = Path(sys.argv[3])
-(out / 'formant_core.hpp').write_bytes(b'#pragma once\n' + source[:source.index(b'void require(')])
-(out / 'insert.hpp').write_bytes(insert)
 
 # Rate-qualified derivative: preserve the actual sample clock; mute only out-of-band resonators.
-core = out / 'formant_core.hpp'
-s = core.read_text(encoding='utf-8')
+s = (b'#pragma once\n' + source[:source.index(b'void require(')]).decode('utf-8')
 old = 'sr<16000||sr>192000'
-assert s.count(old)==1
+if s.count(old) != 1:
+    raise SystemExit('unexpected donor rate transformation')
 s = s.replace(old, 'sr<1000||sr>1250000')
 old = '            ch[v][j].prepare(sr,f[v][j],bw[j]);'
-assert s.count(old)==1
+if s.count(old) != 1:
+    raise SystemExit('unexpected donor resonator transformation')
 s = s.replace(old, '            if(f[v][j] <= .45*sr) ch[v][j].prepare(sr,f[v][j],bw[j]);\n            else ch[v][j] = Resonator{};')
-core.write_bytes(s.encode('utf-8'))
+core = s.encode('utf-8')
+if blob(core) != 'c61a8602730d108057bce0029527ead32ee1e03e':
+    raise SystemExit('generated core mismatch before write')
+inputs = {Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()}
+outputs = [(out / 'formant_core.hpp', core), (out / 'insert.hpp', insert)]
+for path, data in outputs:
+    check_destination(path, inputs)
+for path, data in outputs:
+    # Preserve correct existing generated files (including timestamps).
+    if not path.exists() or path.read_bytes() != data:
+        path.write_bytes(data)

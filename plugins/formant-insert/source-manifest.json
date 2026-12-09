@@ -22,7 +22,7 @@
   "files": {
     "CMakeLists.txt": "20c6d0064612e26e40f269883c187f52290b1c38",
     "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
-    "prepare.py": "e1f3aa2e84325df315fa008e4c351b69e01949f6",
+    "prepare.py": "45c1537022a1783eac0c9a0a84a208a70fb2dd4c",
     "automation.hpp": "4c1de4aee345abec3ca8db824da84c22b6331809",
     "vst3.cpp": "460f9806715ca9f09ccc432fd2af499072f34b8a",
     "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
@@ -35,7 +35,8 @@
     "source/formant_morph.cpp": "688968b965009896b377595ed3656be6b774ab20",
     "source/insert.hpp": "5e792a920036990072f269b9481c4930a790448b",
     ".gitattributes": "fcadb2cf97913f58a2523f535336e725c6b59d1f",
-    "verify_intake.py": "4e986a1a6e1dc171b756ef3e14486adf7798e840"
+    "verify_intake.py": "4e986a1a6e1dc171b756ef3e14486adf7798e840",
+    "prepare_test.py": "bbb7d540a45a0a6a7cd5b0f07ee53d73eec513c0"
   },
   "desktop_derivative": {
     "base_commit": "92ecd4cebb96c5198afc6896a2a5b3c0267beb54",
@@ -75,6 +76,11 @@
       "base_commit": "5797e1d8f093260241251861317321e5ce39bdd5",
       "previous_cmake_blob": "a3dd44fbe61d502bd702154b65c91e480358be94",
       "disposition": "HOLD: prevent source-root header writes before rejecting an in-source configure; authentic donor/header and local CMake fixture evidence, native combined qualification pending"
+    },
+    "generated_destination_followup": {
+      "base_commit": "a16c04fd29db0318147e97dba09aad0eb8638105",
+      "previous_prepare_blob": "e1f3aa2e84325df315fa008e4c351b69e01949f6",
+      "disposition": "HOLD: preflight both generated destinations before mutation; authenticated Linux generator witness, Windows filesystem and combined native qualification pending"
     }
   }
 }
