@@ -68,9 +68,21 @@ public:
     tresult PLUGIN_API process(ProcessData& d) override {
         if(d.symbolicSampleSize!=kSample32||d.numSamples<0||d.numSamples>maxFrames_)return kResultFalse;
         float *l=nullptr,*r=nullptr,*ol=nullptr,*or_=nullptr;
+        bool ia=true,oa=true;
         if(d.numSamples){
-            if(!running_.load()||d.numInputs!=1||d.numOutputs!=1||!d.inputs||!d.outputs||d.inputs[0].numChannels!=2||d.outputs[0].numChannels!=2||!d.inputs[0].channelBuffers32||!d.outputs[0].channelBuffers32)return kResultFalse;
-            l=d.inputs[0].channelBuffers32[0];r=d.inputs[0].channelBuffers32[1];ol=d.outputs[0].channelBuffers32[0];or_=d.outputs[0].channelBuffers32[1];
+            if(!running_.load())return kResultFalse;
+            // SDK lifecycle serializes bus activation with processing. Missing
+            // bus objects are not equivalent to inactive initialized buses.
+            const auto* in=getAudioInput(0);const auto* out=getAudioOutput(0);
+            if(!in||!out)return kResultFalse;
+            ia=in->isActive()!=0;oa=out->isActive()!=0;
+            const auto shape=[](int32 n,const AudioBusBuffers* b,bool active){
+                if(n==0)return !active;
+                return n==1&&b&&b[0].numChannels==2&&b[0].channelBuffers32;
+            };
+            if(!shape(d.numInputs,d.inputs,ia)||!shape(d.numOutputs,d.outputs,oa))return kResultFalse;
+            if(ia){l=d.inputs[0].channelBuffers32[0];r=d.inputs[0].channelBuffers32[1];if(!l||!r)return kResultFalse;}
+            if(oa){ol=d.outputs[0].channelBuffers32[0];or_=d.outputs[0].channelBuffers32[1];if(!ol||!or_||ol==or_)return kResultFalse;}
         }
         std::array<Queue,count> qs{};unsigned nq=0;
         if(auto* changes=d.inputParameterChanges){const int32 n=changes->getParameterCount();if(n<0||n>int32(count))return kResultFalse;
@@ -82,10 +94,11 @@ public:
                 }
                 qs[nq]={unsigned(id-first),points_[nq].data(),m};++nq;}}
         if(!state_.apply(core_,!running_.load()))return kResultFalse;
-        Meter m{};if(!core_.process(l,r,ol,or_,d.numSamples,qs.data(),nq,m,AutomationMode::HostLinear))return kResultFalse;
+        Meter m{};if(!core_.processBuses(l,r,ol,or_,d.numSamples,qs.data(),nq,m,ia,oa,AutomationMode::HostLinear))return kResultFalse;
         publish();
-        if(d.numSamples){d.outputs[0].silenceFlags=0;
-            for(unsigned c=0;c<2;++c){bool silent=true;const auto* p=d.outputs[0].channelBuffers32[c];for(int32 i=0;i<d.numSamples;++i)if(p[i]!=0){silent=false;break;}if(silent)d.outputs[0].silenceFlags|=uint64(1)<<c;}
+        if(d.numSamples){
+            if(oa){d.outputs[0].silenceFlags=0;
+                for(unsigned c=0;c<2;++c){bool silent=true;const auto* p=d.outputs[0].channelBuffers32[c];for(int32 i=0;i<d.numSamples;++i)if(p[i]!=0){silent=false;break;}if(silent)d.outputs[0].silenceFlags|=uint64(1)<<c;}}
             if(auto* out=d.outputParameterChanges){int32 index=0,point=0;
                 if(auto* q=out->addParameterData(peakID,index))q->addPoint(d.numSamples-1,std::min(1.,double(m.peak)),point);
                 if(auto* q=out->addParameterData(railID,index))q->addPoint(d.numSamples-1,double(m.rails)/(2.*d.numSamples),point);}}
