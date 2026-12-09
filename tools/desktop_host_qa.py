@@ -420,6 +420,7 @@ def test_research_input_guard():
         g("-c", "user.name=MHAC fixture", "-c", "user.email=fixture@example.invalid",
           "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
         assert verify_research_inputs(root) == len(paths)
+        test_prepare_order(root, helper)
         def refused(allowed=()):
             try:
                 verify_research_inputs(root, allowed)
@@ -478,8 +479,59 @@ def test_research_input_guard():
         print("Research raw host input guard: all expected outcomes (synthetic Git fixture)")
 
 
+def test_prepare_order(root, helper):
+    import tempfile
+    from unittest.mock import patch
+    adapter = root / ADAPTER
+    pinned = adapter.read_bytes()
+    transformed = b"transformed\n"
+    with tempfile.TemporaryDirectory(prefix="mhac-prepare-canary-") as directory, \
+            patch.dict(globals(), {"PIN": git(root, "rev-parse", "HEAD").decode().strip(),
+                                   "TRACE_SPEC_BLOB": blob((root / TRACE_SPEC).read_bytes()),
+                                   "patched_adapter": lambda original: transformed}):
+        outside = pathlib.Path(directory).resolve() / "canary.txt"
+        outside.write_bytes(pinned)
+        def refused():
+            before = adapter.read_bytes()
+            canary = outside.read_bytes()
+            try:
+                verify_research(root, prepare=True)
+            except ValueError:
+                assert adapter.read_bytes() == before and outside.read_bytes() == canary
+                return
+            raise AssertionError("nonpristine research preparation admitted")
+        (root / helper).write_bytes(b"dirty\n")
+        refused()
+        (root / helper).write_bytes(pinned)
+        shadow = root / ROOT / "orchestration/shadow.py"
+        shadow.write_bytes(b"shadow\n")
+        git(root, "add", "-f", shadow.relative_to(root).as_posix())
+        refused()
+        git(root, "reset", "-q", "HEAD", "--", shadow.relative_to(root).as_posix())
+        shadow.unlink()
+        adapter.unlink()
+        try:
+            adapter.symlink_to(outside)
+        except OSError as error:
+            if getattr(error, "winerror", None) != 1314:
+                raise
+            print("Research preparation symlink control SKIP (Windows symlink privilege unavailable)")
+        else:
+            refused()
+            assert adapter.is_symlink()
+            adapter.unlink()
+        adapter.write_bytes(pinned)
+        assert verify_research(root, prepare=True) == digest(transformed)
+        assert adapter.read_bytes() == transformed
+        refused()  # Repeated preparation must preserve the already transformed bytes.
+        adapter.write_bytes(pinned)
+    print("Research preparation mutation-order controls PASS (synthetic Git fixture)")
+
+
 def verify_research(root, prepare=False):
     require(git(root, "rev-parse", "HEAD").decode().strip() == PIN, "research HEAD mismatch")
+    if prepare:
+        verify_research_inputs(root)
     original = git(root, "show", "HEAD:" + ADAPTER.as_posix())
     expected = patched_adapter(original)
     original_spec = git(root, "show", "HEAD:" + TRACE_SPEC.as_posix())
