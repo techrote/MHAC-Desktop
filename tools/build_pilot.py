@@ -4,6 +4,7 @@ import hashlib
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -14,6 +15,13 @@ CAT = json.loads((ROOT / "catalogue.json").read_text(encoding="utf-8"))
 def run(*args, capture=False):
     print("+", *map(str, args), flush=True)
     return subprocess.check_output(list(map(str,args)), text=True).strip() if capture else subprocess.run(list(map(str,args)), check=True)
+
+def build_tool(name):
+    found = shutil.which(name)
+    if not found:
+        raise SystemExit("Missing producer build tool: " + name)
+    return str(pathlib.Path(found).absolute())
+
 
 def pin(path, sha, *, recurse=False):
     if run("git", "-C", path, "rev-parse", "HEAD", capture=True) != sha:
@@ -222,8 +230,11 @@ def main():
         raise SystemExit("Recursive SDK mismatch")
     print("Desktop checkout:", source_sha)
     win = sys.platform == "win32"
-    generator = ["-G", "Visual Studio 17 2022", "-A", "x64"] if win else ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"]
-    run("cmake", "-S", source, "-B", build, *generator,
+    cmake, ctest = (build_tool(name) for name in ("cmake", "ctest"))
+    generator = ["-G", "Visual Studio 17 2022", "-A", "x64"] if win else [
+        "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_MAKE_PROGRAM:FILEPATH=" + build_tool("ninja")]
+    run(cmake, "-S", source, "-B", build, *generator,
         # Keep the CMake generator/verification interpreter identical to this driver.
         "-DPython3_EXECUTABLE:FILEPATH=" + sys.executable,
         "-DMHAC_BUILD_VST3=ON", "-DMHAC_VST3_SDK=" + str(sdk),
@@ -231,17 +242,17 @@ def main():
         "-DDONOR=" + str(source / "source/formant_morph.cpp"),
         "-DINSERT=" + str(source / "source"),
         "-DSMTG_CREATE_BUNDLE_FOR_WINDOWS=ON")
-    run("cmake", "--build", build, "--config", "Release", "--parallel", "2", "--target",
+    run(cmake, "--build", build, "--config", "Release", "--parallel", "2", "--target",
         "MHACFormantInsert", "validator", "formant_automation_test", "formant_curve_test",
         "formant_rate_ingress_test", "formant_sdk_ingress_test")
-    tests = json.loads(run("ctest", "--test-dir", build, "-C", "Release", "--show-only=json-v1", capture=True))
+    tests = json.loads(run(ctest, "--test-dir", build, "-C", "Release", "--show-only=json-v1", capture=True))
     required = {"formant_automation", "formant_curve", "formant_rate_ingress", "formant_sdk_ingress"}
     if not required <= {t["name"] for t in tests["tests"]}:
         raise SystemExit("Missing native test targets")
     receipt = build / "formant-native-ctest.xml"
     if receipt.exists():
         raise SystemExit("Unexpected existing native CTest receipt")
-    run("ctest", "--test-dir", build, "-C", "Release", "--output-on-failure", "--no-tests=error",
+    run(ctest, "--test-dir", build, "-C", "Release", "--output-on-failure", "--no-tests=error",
         "--output-junit", receipt, "--test-output-size-passed", "16384", "--verbose")
     native_test_receipt(receipt, required)
     sdk_case_receipt(receipt)
