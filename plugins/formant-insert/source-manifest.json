@@ -28,7 +28,7 @@
     "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
-    "sdk_ingress_test.cpp": "eb35085b793f6f77fc4f987d4e0c456d14a4c515",
+    "sdk_ingress_test.cpp": "a66bb29db1ff0064c623bfdc0e42331186ebded6",
     "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
     "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5",
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
@@ -90,6 +90,11 @@
         "sdk_ingress_test.cpp": "9925cd529e46ed54d7477bbe6ba0052f25940e68"
       },
       "disposition": "HOLD: exact prior native core witness; activation-aware wrapper and lifecycle fixture source only, native SDK compile/execute and independent review pending"
+    },
+    "alias_fixture_followup": {
+      "base_commit": "e7c76ab40d42892ec6d22da48b0387a6bb9e836a",
+      "previous_sdk_test_blob": "eb35085b793f6f77fc4f987d4e0c456d14a4c515",
+      "disposition": "HOLD: test-only stereo in-place continuation and duplicate-output refusal at four rates; exact Foundry postimage, independent source review; native SDK execution pending in the combined campaign"
     }
   }
 }

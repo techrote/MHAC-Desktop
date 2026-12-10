@@ -416,6 +416,25 @@ void inactiveBusLifecycle(){
         d.numOutputs=0;d.outputs=nullptr;refusal();d.numOutputs=1;d.outputs=&o;
         i.channelBuffers32=nullptr;refusal();i.channelBuffers32=ib;
         o.channelBuffers32=nullptr;refusal();o.channelBuffers32=ob;
+        // Bridge the exact-start core witness through the existing SDK adapter.
+        // One ordinary stereo in-place case and one malformed duplicate-output
+        // control per rate; no extra CTest target or standalone campaign.
+        if(ia&&oa){
+            ParameterChanges rejected(1);point(rejected,0,1.);
+            meters.clearQueue();o.silenceFlags=3;
+            ob[1]=ob[0];d.inputParameterChanges=&rejected;d.outputParameterChanges=&meters;
+            refusal();
+            REQUIRE(signal==original&&o.silenceFlags==3&&meters.getParameterCount()==0);
+            // The existing separate-buffer oracle retains exactly the same
+            // preceding history. Rejecting the queue must not advance it.
+            expected=signal;
+            REQUIRE(reset.process(signal[0].data(),signal[1].data(),expected[0].data(),expected[1].data(),frames,nullptr,0,m,AutomationMode::HostLinear));
+            REQUIRE(expected!=original&&finiteNonzero(expected));
+            ob[0]=ib[0];ob[1]=ib[1];d.inputParameterChanges=&empty;d.outputParameterChanges=nullptr;
+            REQUIRE(e->process(d)==kResultOk);
+            for(unsigned c=0;c<2;++c)REQUIRE(std::memcmp(signal[c].data(),expected[c].data(),sizeof(signal[c]))==0);
+            REQUIRE(actual==old&&encode(snapshot(*e))==encode(reset.values())&&o.silenceFlags==0);
+        }
         REQUIRE(e->setProcessing(false)==kResultOk&&e->setActive(false)==kResultOk);
         REQUIRE(e->terminate()==kResultOk);
         std::cout<<"PASS SDK inactive bus lifecycle rate "<<rate<<" input "<<ia<<" output "<<oa<<" form "<<form<<" / six active refusals\n";
