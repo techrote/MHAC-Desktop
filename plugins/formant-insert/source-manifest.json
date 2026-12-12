@@ -30,7 +30,7 @@
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
     "sdk_ingress_test.cpp": "eb35085b793f6f77fc4f987d4e0c456d14a4c515",
     "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
-    "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5",
+    "render.cpp": "e5b6bdb60539549427a4ec1a946972068fc4acbb",
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
     "source/formant_morph.cpp": "688968b965009896b377595ed3656be6b774ab20",
     "source/insert.hpp": "5e792a920036990072f269b9481c4930a790448b",
@@ -90,6 +90,13 @@
         "sdk_ingress_test.cpp": "9925cd529e46ed54d7477bbe6ba0052f25940e68"
       },
       "disposition": "HOLD: exact prior native core witness; activation-aware wrapper and lifecycle fixture source only, native SDK compile/execute and independent review pending"
+    },
+    "audition_terminal_read_followup": {
+      "base_commit": "90ed9cd12c8c9761fe2c99f2f0a7d65fa2dbb618",
+      "previous_file_blobs": {
+        "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5"
+      },
+      "disposition": "HOLD: exact independently reviewed offline audition terminal-read correction; Linux renderer execution and independent Linux boundary witness; Windows and combined native qualification pending; not a stopped-save prerequisite."
     }
   }
 }

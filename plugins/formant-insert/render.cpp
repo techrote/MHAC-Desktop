@@ -16,7 +16,9 @@ int main(){
     constexpr int n=240000;
     std::vector<float> inter(2*n),l(n),r(n),a(n),b(n);
     std::cin.read(reinterpret_cast<char*>(inter.data()),8*n);
-    if(std::cin.gcount()!=8*n||std::cin.peek()!=EOF)return 2;
+    // A failed terminal read is not proof of EOF. The default synchronized
+    // C++ stream can report EOF for a C stdio read error.
+    if(std::cin.gcount()!=8*n||std::cin.peek()!=EOF||std::cin.bad()||std::ferror(stdin))return 2;
     for(int i=0;i<n;++i){l[i]=inter[2*i];r[i]=inter[2*i+1];if(!std::isfinite(l[i])||!std::isfinite(r[i]))return 2;}
     const Point bypass[]={{24000,0},{216000,1}}, wet[]={{24000,.8}}, gain[]={{24000,2./3}};
     std::array<Point,41> morph{};
