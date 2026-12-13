@@ -62,6 +62,44 @@ NEW = r'''        const auto desktopObserve = [this] (const char* stage)
         desktopObserve ("after-load");
         return loaded;'''
 
+RESTORE_OLD = '''            if (componentStream != nullptr && holder->component != nullptr)
+                holder->component->setState (componentStream.get());'''
+RESTORE_NEW = r'''            if (componentStream != nullptr && holder->component != nullptr)
+            {
+                auto encodeFM01 = [] (MemoryStream& stream, char (&out)[73])
+                {
+                    out[0] = '-'; out[1] = '\0';
+                    if (stream.getSize() != 36 || stream.getData() == nullptr)
+                        return false;
+                    const auto* bytes = static_cast<const unsigned char*> (static_cast<const void*> (stream.getData()));
+                    if (bytes[0] != 'F' || bytes[1] != 'M' || bytes[2] != '0' || bytes[3] != '1')
+                        return false;
+                    for (int i = 0; i < 36; ++i)
+                    {
+                        out[2*i] = "0123456789abcdef"[bytes[i] >> 4];
+                        out[2*i+1] = "0123456789abcdef"[bytes[i] & 15];
+                    }
+                    out[72] = '\0';
+                    return true;
+                };
+                char input[73] {};
+                const bool observed = encodeFM01 (*componentStream, input);
+                const auto setResult = holder->component->setState (componentStream.get());
+                if (observed)
+                {
+                    VSTComSmartPtr readback { new MemoryStream(), IncrementRef::no };
+                    char output[73] { '-', '\0' };
+                    const auto getResult = setResult == Steinberg::kResultOk && readback != nullptr
+                                         ? holder->component->getState (readback.get()) : Steinberg::kResultFalse;
+                    if (getResult == Steinberg::kResultOk)
+                        encodeFM01 (*readback, output);
+                    std::fprintf (stderr, "DESKTOP_RESTORE_COMPONENT set_ok=%d get_ok=%d input=%s output=%s\n",
+                                  static_cast<int> (setResult == Steinberg::kResultOk),
+                                  static_cast<int> (getResult == Steinberg::kResultOk), input, output);
+                    std::fflush (stderr);
+                }
+            }'''
+
 
 def need(condition, message):
     if not condition:
@@ -90,6 +128,8 @@ def prepare(root):
     need(any("#include <cstdio>" in new for old, new in edits), "stdio include missing")
     need(all(OLD not in old and OLD not in new for old, new in edits), "preset hook already present")
     edits.append([OLD, NEW])
+    need(all(RESTORE_OLD not in old and RESTORE_OLD not in new for old, new in edits), "restore hook already present")
+    edits.append([RESTORE_OLD, RESTORE_NEW])
     data = (json.dumps(spec, indent=2) + "\n").encode("utf-8")
     path.write_bytes(data)
     print("DESKTOP_PRESET_SPEC", json.dumps({"original_git_blob": SPEC_BLOB,
@@ -152,6 +192,24 @@ def read_phase_log(path, process):
     need(len(data) <= limit, "diagnostic log exceeds bound")
     need(process.get("log_sha256") == sha(data), "preset process log digest mismatch")
     return data
+
+
+def observe_restore_component(path, process, expected):
+    """Diagnostic only: retain actual immediate post-setState observation."""
+    result = {"status": "UNESTABLISHED"}
+    try:
+        data = read_phase_log(path, process)
+        result["log_sha256"] = sha(data)
+        rows = [x for x in data.splitlines() if x.startswith(b"DESKTOP_RESTORE_COMPONENT")]
+        need(len(rows) == 1, "expected exactly one restore component marker")
+        m = re.fullmatch(rb"DESKTOP_RESTORE_COMPONENT set_ok=([01]) get_ok=([01]) input=([0-9a-f]{72}) output=([0-9a-f]{72}|-)", rows[0])
+        need(m is not None, "malformed restore component marker")
+        result.update(set_ok=m[1] == b"1", get_ok=m[2] == b"1",
+                      input_hex=m[3].decode("ascii"), output_hex=m[4].decode("ascii"))
+        result["status"] = "MATCH" if m[1] == m[2] == b"1" and m[3] == m[4] == expected.hex().encode() else "MISMATCH"
+    except (OSError, ValueError) as exc:
+        result["reason"] = str(exc)
+    return result
 
 
 def report(root, host_receipt, output):
@@ -255,6 +313,20 @@ def self_test():
         process["log_sha256"] = sha(passed)
         check(b"x" * (16 * 1024 * 1024 + 1), "diagnostic log exceeds bound")
         check(passed, None)
+        from desktop_host_qa import FIXTURE_FM01
+        hx = FIXTURE_FM01.hex().encode("ascii")
+        marker = b"DESKTOP_RESTORE_COMPONENT set_ok=1 get_ok=1 input=" + hx + b" output=" + hx
+        for data, expected in ((marker, "MATCH"), (marker.replace(b"get_ok=1", b"get_ok=0"), "MISMATCH"),
+                               (marker.replace(b"output=" + hx, b"output=-"), "MISMATCH"),
+                               (marker + b"\n" + marker, "UNESTABLISHED"), (marker[:-1], "UNESTABLISHED")):
+            path.write_bytes(data)
+            process["log_sha256"] = sha(data)
+            need(observe_restore_component(path, process, FIXTURE_FM01)["status"] == expected,
+                 "restore component diagnostic fixture mismatch")
+        path.write_bytes(marker)
+        process["log_sha256"] = "0" * 64
+        need(observe_restore_component(path, process, FIXTURE_FM01)["status"] == "UNESTABLISHED",
+             "unauthenticated restore marker admitted")
     print("Desktop preset cache/refusal parser and phase-log fixtures PASS (not native evidence)")
 
 

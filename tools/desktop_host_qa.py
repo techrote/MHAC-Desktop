@@ -27,7 +27,7 @@ ADAPTER = ROOT / "adapters/element/main.cpp"
 TRACE_SPEC = ROOT / "adapters/element/editor_trace_spec.json"
 TRACE_SPEC_BLOB = "98b1838c7f80271fc252c4a2c0d73ad3dc8e6f29"
 # Exact host-only corrective experiment; computed from pinned spec and literal patch.
-TRACE_SPEC_OBSERVED_SHA256 = "6e653153336fac7a1b875b7ce0ad7c8402ad75e67ed5c4ad59d87c227ec899c5"
+TRACE_SPEC_OBSERVED_SHA256 = "ec67a1b02b0ffa90a98144f0822c55836c5b7e66378ea83f67e1841b13845272"
 CID = "5C1F12A864DC4A13A298AC47E3CFBC25"
 # Pinned fi-w-a fixture (IDs 3100–3103), observed in both native platforms
 # before this correction: host float32-rounded values stored as FM01 doubles.
@@ -698,6 +698,11 @@ def qa(args):
                 project = pathlib.Path(case["native_session_path"])
                 capture_saved_components(checked, project, directory)
             else:
+                from desktop_preset_observation import observe_restore_component
+                # Separate diagnostic: no change to existing restore acceptance.
+                checked["immediate_restore_component"] = observe_restore_component(
+                    directory/"process.log", process, FIXTURE_FM01)
+                checked["immediate_restore_component"]["native_phase_status"] = checked["status"]
                 checked["pre_observation_callbacks"] = raw.get("desktop_pre_observation_callbacks")
                 try:
                     require_zero_observation(raw)
