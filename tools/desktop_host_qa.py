@@ -688,8 +688,13 @@ def qa(args):
                 return {"status": "FAIL", "process": process,
                         "phase_error": "native process timed out or produced no report",
                         "adapter_report_present": rp.is_file()}, None
-            raw = common.load_json(rp)
-            checked, samples = hostrun.validate_report(raw, case, "element", name, directory)
+            try:
+                raw = common.load_json(rp)
+                checked, samples = hostrun.validate_report(raw, case, "element", name, directory)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                return {"status": "FAIL", "process": process,
+                        "phase_error": str(exc), "adapter_report_present": True,
+                        "adapter_report_validated": False}, None
             try:
                 hostrun.require_adapter_exit("element", checked["status"], process["returncode"], name)
             except common.QualificationError as exc:
