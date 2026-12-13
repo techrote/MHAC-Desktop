@@ -77,7 +77,9 @@ def blob(data):
 
 
 def prepare(root):
+    from desktop_host_qa import verify_adapter_destination
     path = root / SPEC
+    verify_adapter_destination(root, path)
     raw = path.read_bytes()
     need(blob(raw) == SPEC_BLOB, "original editor trace spec blob mismatch")
     spec = json.loads(raw)
