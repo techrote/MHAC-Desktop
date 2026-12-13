@@ -53,7 +53,9 @@ public:
     // Pending accepted recall is visible even before its first audio callback.
     bool snapshot(Wire& wire) const noexcept {
         RecallSnapshot req,pub;
-        if(!requested_.get(req,16)||!published_.get(pub,16))return false;
+        // Read the published state first: a newer accepted request must not
+        // be masked by a later publication carrying an older recall ticket.
+        if(!published_.get(pub,16)||!requested_.get(req,16))return false;
         wire=encode(req.ticket>pub.ticket?req.values:pub.values);return true;
     }
 };

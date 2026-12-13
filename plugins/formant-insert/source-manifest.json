@@ -25,7 +25,7 @@
     "prepare.py": "45c1537022a1783eac0c9a0a84a208a70fb2dd4c",
     "automation.hpp": "eb4a927e543620277e735581614e0655d25677ee",
     "vst3.cpp": "ec47aee570a97027c4bf7ecfa78f16ff5fc572f4",
-    "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
+    "live_state.hpp": "864ad3ea5d083960a56d40999ee72fd513d47535",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
     "sdk_ingress_test.cpp": "ec93dd8cf63f67afa73bc1c007f259444d40aa3f",
@@ -105,6 +105,13 @@
         "sdk_ingress_test.cpp": "eb35085b793f6f77fc4f987d4e0c456d14a4c515"
       },
       "disposition": "HOLD: independently reviewed early ingress validation; exact reduced native core and maximum-capacity mock queue evidence, complete SDK and native host execution pending; not a stopped-save diagnostic prerequisite."
+    },
+    "snapshot_read_order_followup": {
+      "base_commit": "7570a87bd7846340732e2397fddea883950f97b8",
+      "previous_file_blobs": {
+        "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5"
+      },
+      "disposition": "HOLD: independently reviewed FM01 snapshot ordering correction; deterministic threaded DSP restore witness and bounded independent interleaving witness; actual SDK, ordinary hosts and Windows/Linux native qualification pending; not historical stopped-save causality or an additional diagnostic prerequisite."
     }
   }
 }
