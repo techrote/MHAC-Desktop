@@ -706,6 +706,19 @@ def qa(args):
             else:
                 checked["failed_phase_identity"] = failed_instance_identity(raw, checked, case)
             checked["process"] = process
+            # Only the positive primary stereo render, never the silent setup or controls.
+            if checked["status"] == "PASS":
+                measured = checked["measured_audio"]
+                if measured["channels"] != 2 or not samples or len(samples) != 2 * measured["frames"]:
+                    checked["adapter_reported_status"] = checked["status"]
+                    checked["status"] = "FAIL"
+                    checked["phase_error"] = "invalid measured primary stereo extent"
+                else:
+                    measured["channel_peaks"] = [max(abs(v) for v in samples[c::2]) for c in (0, 1)]
+                    if 0.0 in measured["channel_peaks"]:
+                        checked["adapter_reported_status"] = checked["status"]
+                        checked["status"] = "FAIL"
+                        checked["phase_error"] = "silent channel in dual-excitation primary stereo render"
             # retain component bytes even when native parameter comparison fails
             if name == "save":
                 project = pathlib.Path(case["native_session_path"])
