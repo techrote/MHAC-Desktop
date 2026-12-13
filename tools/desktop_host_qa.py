@@ -684,7 +684,10 @@ def qa(args):
                     cwd=host_receipt.get("working_directory", str(executable.parent)),
                     log_path=directory/"process.log", timeout=180, env=environment)
             process["log_sha256"] = common.sha256(directory / "process.log")
-            require(not process["timed_out"] and rp.is_file(), "native process timed out or produced no report")
+            if process["timed_out"] or not rp.is_file():
+                return {"status": "FAIL", "process": process,
+                        "phase_error": "native process timed out or produced no report",
+                        "adapter_report_present": rp.is_file()}, None
             raw = common.load_json(rp)
             checked, samples = hostrun.validate_report(raw, case, "element", name, directory)
             try:
