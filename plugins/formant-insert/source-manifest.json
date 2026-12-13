@@ -25,7 +25,7 @@
     "prepare.py": "45c1537022a1783eac0c9a0a84a208a70fb2dd4c",
     "automation.hpp": "eb4a927e543620277e735581614e0655d25677ee",
     "vst3.cpp": "3007f478e7399f053ae13dcc067b86bbc303b00b",
-    "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
+    "live_state.hpp": "864ad3ea5d083960a56d40999ee72fd513d47535",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
     "sdk_ingress_test.cpp": "a66bb29db1ff0064c623bfdc0e42331186ebded6",
@@ -95,6 +95,16 @@
       "base_commit": "e7c76ab40d42892ec6d22da48b0387a6bb9e836a",
       "previous_sdk_test_blob": "eb35085b793f6f77fc4f987d4e0c456d14a4c515",
       "disposition": "HOLD: test-only stereo in-place continuation and duplicate-output refusal at four rates; exact Foundry postimage, independent source review; native SDK execution pending in the combined campaign"
+    },
+    "snapshot_read_order_followup": {
+      "base_commit": "a835418df71ebc0843c5dcb1d2618593173fc6a7",
+      "previous_file_blobs": {
+        "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5"
+      },
+      "disposition": "HOLD: independently reviewed FM01 snapshot ordering correction; deterministic threaded DSP restore witness and bounded independent interleaving witness; actual SDK, ordinary hosts and Windows/Linux native qualification pending; not historical stopped-save causality or an additional diagnostic prerequisite.",
+      "producer_commit": "0e42060fd30af5271a520ed62f1335d383fe98f8",
+      "producer_manifest_blob": "da05c971813d8045877570ba3fdd17ea8922ebe7",
+      "independent_receipt": "https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7670498569"
     }
   }
 }
