@@ -24,11 +24,11 @@
     "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
     "prepare.py": "45c1537022a1783eac0c9a0a84a208a70fb2dd4c",
     "automation.hpp": "eb4a927e543620277e735581614e0655d25677ee",
-    "vst3.cpp": "3007f478e7399f053ae13dcc067b86bbc303b00b",
+    "vst3.cpp": "ec47aee570a97027c4bf7ecfa78f16ff5fc572f4",
     "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
-    "sdk_ingress_test.cpp": "eb35085b793f6f77fc4f987d4e0c456d14a4c515",
+    "sdk_ingress_test.cpp": "ec93dd8cf63f67afa73bc1c007f259444d40aa3f",
     "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
     "render.cpp": "e5b6bdb60539549427a4ec1a946972068fc4acbb",
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
@@ -97,6 +97,14 @@
         "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5"
       },
       "disposition": "HOLD: exact independently reviewed offline audition terminal-read correction; Linux renderer execution and independent Linux boundary witness; Windows and combined native qualification pending; not a stopped-save prerequisite."
+    },
+    "pending_recall_prevalidation_followup": {
+      "base_commit": "d5bbb6943b3fe798d491ed643f03c5e83ebad5c8",
+      "previous_file_blobs": {
+        "vst3.cpp": "3007f478e7399f053ae13dcc067b86bbc303b00b",
+        "sdk_ingress_test.cpp": "eb35085b793f6f77fc4f987d4e0c456d14a4c515"
+      },
+      "disposition": "HOLD: independently reviewed early ingress validation; exact reduced native core and maximum-capacity mock queue evidence, complete SDK and native host execution pending; not a stopped-save diagnostic prerequisite."
     }
   }
 }
