@@ -687,7 +687,12 @@ def qa(args):
             require(not process["timed_out"] and rp.is_file(), "native process timed out or produced no report")
             raw = common.load_json(rp)
             checked, samples = hostrun.validate_report(raw, case, "element", name, directory)
-            hostrun.require_adapter_exit("element", checked["status"], process["returncode"], name)
+            try:
+                hostrun.require_adapter_exit("element", checked["status"], process["returncode"], name)
+            except common.QualificationError as exc:
+                checked["adapter_reported_status"] = checked["status"]
+                checked["status"] = "FAIL"
+                checked["phase_exit_error"] = str(exc)
             if checked["status"] == "PASS":
                 verify_loaded_runtime_libraries(raw, host_receipt)
             else:
