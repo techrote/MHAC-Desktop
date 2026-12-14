@@ -24,11 +24,11 @@
     "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
     "prepare.py": "45c1537022a1783eac0c9a0a84a208a70fb2dd4c",
     "automation.hpp": "eb4a927e543620277e735581614e0655d25677ee",
-    "vst3.cpp": "ec47aee570a97027c4bf7ecfa78f16ff5fc572f4",
+    "vst3.cpp": "3b0bf16ac5c56ca7d5e99346f21cb5dcfaa27749",
     "live_state.hpp": "864ad3ea5d083960a56d40999ee72fd513d47535",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
-    "sdk_ingress_test.cpp": "ec93dd8cf63f67afa73bc1c007f259444d40aa3f",
+    "sdk_ingress_test.cpp": "3399d06bf7a83ef4b1031c3cd7c7cad59e123301",
     "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
     "render.cpp": "e5b6bdb60539549427a4ec1a946972068fc4acbb",
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
@@ -112,6 +112,14 @@
         "live_state.hpp": "f6b2683850e92aa5269cb99a94f488a0f68537e5"
       },
       "disposition": "HOLD: independently reviewed FM01 snapshot ordering correction; deterministic threaded DSP restore witness and bounded independent interleaving witness; actual SDK, ordinary hosts and Windows/Linux native qualification pending; not historical stopped-save causality or an additional diagnostic prerequisite."
+    },
+    "terminal_state_stream_followup": {
+      "base_commit": "0e42060fd30af5271a520ed62f1335d383fe98f8",
+      "previous_file_blobs": {
+        "vst3.cpp": "ec47aee570a97027c4bf7ecfa78f16ff5fc572f4",
+        "sdk_ingress_test.cpp": "ec93dd8cf63f67afa73bc1c007f259444d40aa3f"
+      },
+      "disposition": "HOLD: explicitly refuse terminal stream errors; scoped independent controller witness accepted wrapper and staging-specific test postimages; SDK/IBStream native execution and host qualification pending. Existing stopped-save campaign is not dependent on this donor."
     }
   }
 }

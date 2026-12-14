@@ -17,7 +17,8 @@ static_assert(std::atomic<double>::is_always_lock_free);
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 bool read(IBStream* s,Wire& w){
     int32 n=0; if(!s||s->read(w.data(),int32(w.size()),&n)!=kResultOk||n!=int32(w.size()))return false;
-    std::uint8_t extra=0;n=0;(void)s->read(&extra,1,&n);return n==0;
+    std::uint8_t extra=0;n=0;const auto end=s->read(&extra,1,&n);
+    return n==0&&(end==kResultOk||end==kResultFalse);
 }
 tresult write(IBStream* s,Wire w){
     int32 n=0;return s&&s->write(w.data(),int32(w.size()),&n)==kResultOk&&n==int32(w.size())?kResultOk:kResultFalse;
