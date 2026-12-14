@@ -24,13 +24,13 @@
     "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
     "prepare.py": "97ebe3c020546ac9b05db2ab0326341fef13c2f9",
     "automation.hpp": "eb4a927e543620277e735581614e0655d25677ee",
-    "vst3.cpp": "3007f478e7399f053ae13dcc067b86bbc303b00b",
+    "vst3.cpp": "3b0bf16ac5c56ca7d5e99346f21cb5dcfaa27749",
     "live_state.hpp": "864ad3ea5d083960a56d40999ee72fd513d47535",
     "host_ingress.hpp": "5bc920aaddd69024a8649aa98ee74274a69b525b",
     "rate_ingress_test.cpp": "8fcdb3d7bb79a14c30f94864a5938031591f8ec2",
-    "sdk_ingress_test.cpp": "a66bb29db1ff0064c623bfdc0e42331186ebded6",
+    "sdk_ingress_test.cpp": "6dd7d40e46bedda25ae3361d89321e2d77488d1a",
     "automation_test.cpp": "d66065895f451d65c4c433f29780131e083e25f9",
-    "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5",
+    "render.cpp": "e5b6bdb60539549427a4ec1a946972068fc4acbb",
     "curve_test.cpp": "f7eeafadc8ba076b340ce7a769d347b7d6b08516",
     "source/formant_morph.cpp": "688968b965009896b377595ed3656be6b774ab20",
     "source/insert.hpp": "5e792a920036990072f269b9481c4930a790448b",
@@ -128,6 +128,24 @@
       "producer_receipt": "https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7703808058",
       "composition_receipt_sha256": "82ef965739e40193ae8dfbfe6168d3d7a120180f71af588014cba1fb8dc48dd8",
       "disposition": "HOLD: bounded reused-output comparison; exact Foundry postimage, Linux reduced four-file generator/verifier composition witness (22/22 expected outcomes); no native SDK or host acceptance, no additional campaign."
+    },
+    "reviewed_producer_convergence": {
+      "base_commit": "6ece089f6c17feb7eecd5d834980aa78219211cb",
+      "producer_commit": "4e3afc4d0811b56af5a477a84eab888b65c7112d",
+      "previous_file_blobs": {
+        "vst3.cpp": "3007f478e7399f053ae13dcc067b86bbc303b00b",
+        "sdk_ingress_test.cpp": "a66bb29db1ff0064c623bfdc0e42331186ebded6",
+        "render.cpp": "45ca87e47c54af18575e571b54f0fe942bd352a5"
+      },
+      "intermediate_sdk_fixture_blob": "1c1454ac423201167feda821ac473afab67a5e40",
+      "producer_receipt": "https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7713861205",
+      "independent_receipts": [
+        "https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7662786612",
+        "https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7658309677",
+        "https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7711299600",
+        "https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7714400127"
+      ],
+      "disposition": "HOLD: exact reviewed producer ingress, terminal stream-error and offline renderer fixes; staging-specific fixture preserved. Prior reduced native and independent scoped evidence retained, no full SDK or host qualification claimed. Sole Dot stopped-save diagnostic remains separate; no intermediate native build."
     }
   }
 }

@@ -17,7 +17,8 @@ static_assert(std::atomic<double>::is_always_lock_free);
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 bool read(IBStream* s,Wire& w){
     int32 n=0; if(!s||s->read(w.data(),int32(w.size()),&n)!=kResultOk||n!=int32(w.size()))return false;
-    std::uint8_t extra=0;n=0;(void)s->read(&extra,1,&n);return n==0;
+    std::uint8_t extra=0;n=0;const auto end=s->read(&extra,1,&n);
+    return n==0&&(end==kResultOk||end==kResultFalse);
 }
 tresult write(IBStream* s,Wire w){
     int32 n=0;return s&&s->write(w.data(),int32(w.size()),&n)==kResultOk&&n==int32(w.size())?kResultOk:kResultFalse;
@@ -84,15 +85,21 @@ public:
             if(ia){l=d.inputs[0].channelBuffers32[0];r=d.inputs[0].channelBuffers32[1];if(!l||!r)return kResultFalse;}
             if(oa){ol=d.outputs[0].channelBuffers32[0];or_=d.outputs[0].channelBuffers32[1];if(!ol||!or_||ol==or_)return kResultFalse;}
         }
-        std::array<Queue,count> qs{};unsigned nq=0;
+        std::array<Queue,count> qs{};unsigned nq=0,seen=0;
         if(auto* changes=d.inputParameterChanges){const int32 n=changes->getParameterCount();if(n<0||n>int32(count))return kResultFalse;
             for(int32 i=0;i<n;++i){auto* q=changes->getParameterData(i);if(!q)return kResultFalse;
                 const auto id=q->getParameterId();const int32 m=q->getPointCount();if(id<first||id>=first+count||m<0||m>4096)return kResultFalse;
+                const unsigned index=unsigned(id-first);
+                if(seen&(1u<<index))return kResultFalse;
+                seen|=1u<<index;int32 last=-1;
                 for(int32 j=0;j<m;++j){
                     auto& point=points_[nq][j];
-                    if(q->getPoint(j,point.offset,point.value)!=kResultTrue||!normalizeHostPoint(unsigned(id-first),point.value))return kResultFalse;
+                    point={-1,std::numeric_limits<double>::quiet_NaN()};
+                    if(q->getPoint(j,point.offset,point.value)!=kResultTrue||!normalizeHostPoint(index,point.value)||
+                       point.offset<0||point.offset<last||(d.numSamples?point.offset>=d.numSamples:point.offset!=0))return kResultFalse;
+                    last=point.offset;
                 }
-                qs[nq]={unsigned(id-first),points_[nq].data(),m};++nq;}}
+                qs[nq]={index,points_[nq].data(),m};++nq;}}
         if(!state_.apply(core_,!running_.load()))return kResultFalse;
         Meter m{};if(!core_.processBuses(l,r,ol,or_,d.numSamples,qs.data(),nq,m,ia,oa,AutomationMode::HostLinear))return kResultFalse;
         publish();
