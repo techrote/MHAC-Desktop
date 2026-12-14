@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 import stat
 import sys
@@ -8,11 +9,24 @@ def blob(data):
     return hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
 
 
-def verified(path, expected):
-    b = Path(path).read_bytes()
-    if blob(b) != expected:
-        raise SystemExit('donor blob mismatch: ' + path)
-    return b
+def verified(path, expected, size):
+    # The selected donor blobs have exact finite extents. Do not wait on a
+    # substituted pipe or allocate an arbitrary file before checking identity.
+    def check(st):
+        if not stat.S_ISREG(st.st_mode) or st.st_size != size:
+            raise SystemExit('donor blob mismatch: ' + path)
+    check(Path(path).stat())
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0) |
+                 getattr(os, 'O_NONBLOCK', 0))
+    try:
+        check(os.fstat(fd))
+        with os.fdopen(fd, 'rb', closefd=False) as f:
+            b = f.read(size + 1)
+        if len(b) != size or blob(b) != expected:
+            raise SystemExit('donor blob mismatch: ' + path)
+        return b
+    finally:
+        os.close(fd)
 
 
 def check_destination(path, inputs):
@@ -30,8 +44,8 @@ def check_destination(path, inputs):
         raise SystemExit('unsafe generated header destination: ' + str(path))
 
 
-source = verified(sys.argv[1], '688968b965009896b377595ed3656be6b774ab20')
-insert = verified(sys.argv[2], '5e792a920036990072f269b9481c4930a790448b')
+source = verified(sys.argv[1], '688968b965009896b377595ed3656be6b774ab20', 6146)
+insert = verified(sys.argv[2], '5e792a920036990072f269b9481c4930a790448b', 2048)
 out = Path(sys.argv[3])
 
 # Rate-qualified derivative: preserve the actual sample clock; mute only out-of-band resonators.
