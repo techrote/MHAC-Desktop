@@ -67,5 +67,9 @@ for path, data in outputs:
     check_destination(path, inputs)
 for path, data in outputs:
     # Preserve correct existing generated files (including timestamps).
-    if not path.exists() or path.read_bytes() != data:
+    unchanged = False
+    if path.exists() and path.stat().st_size == len(data):
+        with path.open('rb') as f:
+            unchanged = f.read(len(data) + 1) == data
+    if not unchanged:
         path.write_bytes(data)

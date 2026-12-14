@@ -22,7 +22,7 @@
   "files": {
     "CMakeLists.txt": "20c6d0064612e26e40f269883c187f52290b1c38",
     "SDK-LOCK.txt": "a1e97db6bb4375ca3534c11af27cda6f972fc7a6",
-    "prepare.py": "cd3ff5b7b0bcab77ead3a9071e85ae1faefe6a47",
+    "prepare.py": "97ebe3c020546ac9b05db2ab0326341fef13c2f9",
     "automation.hpp": "eb4a927e543620277e735581614e0655d25677ee",
     "vst3.cpp": "3007f478e7399f053ae13dcc067b86bbc303b00b",
     "live_state.hpp": "864ad3ea5d083960a56d40999ee72fd513d47535",
@@ -119,6 +119,15 @@
       ],
       "composition_receipt_sha256": "16903d1ab39a13811b38ce24bcc64894c1c43a697cb5a9c645e65ac9d7eb75bd",
       "disposition": "HOLD: exact Foundry bounded donor and build-time intake postimages; local Linux reduced four-file manifest composition witness (13 positive/restored, 15 refusal outcomes); full SDK/host and independent final acceptance pending. No additional campaign or stopped-save gate."
+    },
+    "reused_output_followup": {
+      "base_commit": "356c0cec8512a456354865522f5c88e8d15d0003",
+      "previous_file_blobs": {
+        "prepare.py": "cd3ff5b7b0bcab77ead3a9071e85ae1faefe6a47"
+      },
+      "producer_receipt": "https://github.com/techrote/MHAC-Desktop/issues/1#issuecomment-7703808058",
+      "composition_receipt_sha256": "82ef965739e40193ae8dfbfe6168d3d7a120180f71af588014cba1fb8dc48dd8",
+      "disposition": "HOLD: bounded reused-output comparison; exact Foundry postimage, Linux reduced four-file generator/verifier composition witness (22/22 expected outcomes); no native SDK or host acceptance, no additional campaign."
     }
   }
 }
